@@ -1,0 +1,164 @@
+{
+ "regions": [
+  {
+   "id": "london",
+   "name": {
+    "en": "London",
+    "ja": "ロンドン"
+   },
+   "file": "data/london.json",
+   "bbox": [
+    51.28,
+    -0.52,
+    51.7,
+    0.34
+   ],
+   "ways": 1954,
+   "generated": "2026-12-14T20:16Z"
+  },
+  {
+   "id": "south-east",
+   "name": {
+    "en": "South East England",
+    "ja": "イングランド南東部"
+   },
+   "file": "data/south-east.json",
+   "bbox": [
+    50.55,
+    -1.95,
+    52.2,
+    1.45
+   ],
+   "ways": 2659,
+   "generated": "2026-12-14T21:05Z"
+  },
+  {
+   "id": "east",
+   "name": {
+    "en": "East of England",
+    "ja": "イングランド東部"
+   },
+   "file": "data/east.json",
+   "bbox": [
+    51.45,
+    -0.75,
+    53.0,
+    1.8
+   ],
+   "ways": 2084,
+   "generated": "2026-12-14T21:05Z"
+  },
+  {
+   "id": "west-midlands",
+   "name": {
+    "en": "West Midlands",
+    "ja": "ウェスト・ミッドランズ"
+   },
+   "file": "data/west-midlands.json",
+   "bbox": [
+    51.8,
+    -3.25,
+    53.25,
+    -1.15
+   ],
+   "ways": 386,
+   "generated": "2026-12-14T21:05Z"
+  },
+  {
+   "id": "east-midlands",
+   "name": {
+    "en": "East Midlands",
+    "ja": "イースト・ミッドランズ"
+   },
+   "file": "data/east-midlands.json",
+   "bbox": [
+    51.95,
+    -2.05,
+    53.65,
+    0.4
+   ],
+   "ways": 656,
+   "generated": "2026-12-14T21:05Z"
+  },
+  {
+   "id": "yorkshire",
+   "name": {
+    "en": "Yorkshire and the Humber",
+    "ja": "ヨークシャー・ハンバー"
+   },
+   "file": "data/yorkshire.json",
+   "bbox": [
+    53.3,
+    -2.6,
+    54.6,
+    0.2
+   ],
+   "ways": 728,
+   "generated": "2026-12-14T21:05Z"
+  },
+  {
+   "id": "north-west",
+   "name": {
+    "en": "North West England",
+    "ja": "イングランド北西部"
+   },
+   "file": "data/north-west.json",
+   "bbox": [
+    52.9,
+    -3.7,
+    55.2,
+    -1.9
+   ],
+   "ways": 207,
+   "generated": "2026-12-14T21:05Z"
+  },
+  {
+   "id": "north-east",
+   "name": {
+    "en": "North East England",
+    "ja": "イングランド北東部"
+   },
+   "file": "data/north-east.json",
+   "bbox": [
+    54.1,
+    -2.7,
+    55.85,
+    -0.75
+   ],
+   "ways": 148,
+   "generated": "2026-12-14T21:05Z"
+  },
+  {
+   "id": "wales",
+   "name": {
+    "en": "Wales",
+    "ja": "ウェールズ"
+   },
+   "file": "data/wales.json",
+   "bbox": [
+    51.35,
+    -5.35,
+    53.45,
+    -2.65
+   ],
+   "ways": 184,
+   "generated": "2026-12-14T21:05Z"
+  },
+  {
+   "id": "scotland",
+   "name": {
+    "en": "Scotland",
+    "ja": "スコットランド"
+   },
+   "file": "data/scotland.json",
+   "bbox": [
+    54.6,
+    -7.7,
+    58.7,
+    -0.7
+   ],
+   "ways": 393,
+   "generated": "2026-12-14T21:05Z"
+  }
+ ]
+}

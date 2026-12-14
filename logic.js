@@ -47,9 +47,9 @@
     }
     return line[0];
   }
-  function square(c, halfM) { // one closed ring of [lon, lat] (Valhalla exclude_polygons format)
-    const dy = halfM / KY, dx = halfM / KX, lat = c[0], lng = c[1];
-    return [[lng - dx, lat - dy], [lng + dx, lat - dy], [lng + dx, lat + dy], [lng - dx, lat + dy], [lng - dx, lat - dy]];
+  function triangle(c, rM) { // small closed ring of [lon, lat] around a point (4 vertices; Valhalla allows 100 in total)
+    const dy = rM / KY, dx = rM / KX, lat = c[0], lng = c[1];
+    return [[lng, lat + dy], [lng + dx, lat - dy], [lng - dx, lat - dy], [lng, lat + dy]];
   }
   function bounds(line, padDeg) {
     let s = 90, w = 180, n = -90, e = -180;
@@ -170,7 +170,8 @@
       return { label: label || q, lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] };
     });
   }
-  async function route(from, to, avoidRings) {
+  const MAX_LOCS = 50, MAX_RINGS = 25;
+  async function route(from, to, avoid) {
     const wait = 1100 - (Date.now() - lastRouteAt);
     if (wait > 0) await sleep(wait);
     lastRouteAt = Date.now();
@@ -178,7 +179,8 @@
       locations: [{ lat: from[0], lon: from[1] }, { lat: to[0], lon: to[1] }],
       costing: 'auto', units: 'kilometers', directions_options: { units: 'kilometers' }, directions_type: 'none'
     };
-    if (avoidRings && avoidRings.length) body.exclude_polygons = avoidRings;
+    if (avoid && avoid.locations.length) body.exclude_locations = avoid.locations.slice(0, MAX_LOCS).map(p => ({ lat: p[0], lon: p[1] }));
+    if (avoid && avoid.rings.length) body.exclude_polygons = avoid.rings.slice(0, MAX_RINGS);
     let res;
     try {
       res = await fetch(VALHALLA, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -192,7 +194,20 @@
     j.trip.legs.forEach(l => decodePolyline6(l.shape).forEach(p => coords.push(p)));
     return { coords, distance: (j.trip.summary.length || 0) * 1000, duration: j.trip.summary.time || 0 };
   }
+  // Prebuilt London data (refreshed nightly by GitHub Actions) - fast and does not depend on busy public servers.
+  let dataset = null, dataDate = null;
+  async function fromDataset(b) {
+    if (!dataset) dataset = fetch('data/london.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null);
+    const d = await dataset;
+    if (!d || !Array.isArray(d.ways)) { dataset = null; return null; }
+    dataDate = d.generated || null;
+    return d.ways.filter(w => w[3].some(p => p[0] >= b.s && p[0] <= b.n && p[1] >= b.w && p[1] <= b.e))
+      .map(w => ({ id: w[0], tags: w[2], line: w[3], name: w[1] || '名称のない道路' }));
+  }
   async function overpass(b) {
+    const pre = await fromDataset(b);
+    if (pre) return pre;
+    dataDate = null;
     const q = `[out:json][timeout:25];way["highway"][~"^(access|vehicle|motor_vehicle|motorcar|goods|taxi)(:forward|:backward)?:conditional$"~"."](${b.s},${b.w},${b.n},${b.e});out tags geom;`;
     let lastErr;
     for (const url of OVERPASS) {
@@ -252,13 +267,24 @@
     const all = () => [...seen.values()];
     const hits = r => all().filter(x => x.active && distToLine(x.mid, r.coords) < HIT_M);
 
+    // avoid: id -> 'loc' (Valhalla exclude_locations, snaps to that road) or 'ring' (small polygon, if the point alone did not work)
     let cur = baseRoute, avoid = new Map(), stillHit = hits(baseRoute);
+    const count = kind => [...avoid.values()].filter(v => v === kind).length;
     for (let iter = 0; iter < 5 && stillHit.length; iter++) {
-      stillHit.forEach(x => avoid.set(x.id, avoid.has(x.id) ? 14 : 7)); // grow the box if it was ignored once
-      // also pre-emptively avoid active restrictions near the current route
-      all().filter(x => x.active && !avoid.has(x.id) && distToLine(x.mid, cur.coords) < 1500).slice(0, 200).forEach(x => avoid.set(x.id, 7));
+      stillHit.forEach(x => {
+        if (!avoid.has(x.id)) avoid.set(x.id, 'loc');
+        else if (avoid.get(x.id) === 'loc' && count('ring') < MAX_RINGS) avoid.set(x.id, 'ring');
+      });
+      // also pre-emptively avoid active restrictions close to the current route, nearest first
+      all().filter(x => x.active && !avoid.has(x.id))
+        .map(x => [x, distToLine(x.mid, cur.coords)]).filter(([, d]) => d < 400).sort((a, b) => a[1] - b[1])
+        .forEach(([x]) => { if (count('loc') < MAX_LOCS) avoid.set(x.id, 'loc'); });
       say(`規制 ${avoid.size} か所を避けて再計算中…（${iter + 1}回目）`);
-      cur = await route(from, to, [...avoid].map(([id, h]) => square(seen.get(id).mid, h)));
+      const ids = [...avoid.entries()];
+      cur = await route(from, to, {
+        locations: ids.filter(([, k]) => k === 'loc').map(([id]) => seen.get(id).mid),
+        rings: ids.filter(([, k]) => k === 'ring').map(([id]) => triangle(seen.get(id).mid, 9))
+      });
       const nb = bounds(cur.coords, 0.006);
       if (!inside(fetched, nb)) {
         fetched = { s: Math.min(fetched.s, nb.s), w: Math.min(fetched.w, nb.w), n: Math.max(fetched.n, nb.n), e: Math.max(fetched.e, nb.e) };
@@ -270,7 +296,7 @@
     const avoidedIds = new Set(hits(baseRoute).map(x => x.id));
     all().forEach(x => { x.nearRoute = distToLine(x.mid, cur.coords) < 300; });
     return {
-      baseRoute, route: cur, restrictions: all(),
+      baseRoute, route: cur, restrictions: all(), dataDate,
       avoided: all().filter(x => avoidedIds.has(x.id) && !stillHit.includes(x)),
       stillHit,
       waypoints: avoidedIds.size ? divergenceWaypoints(baseRoute.coords, cur.coords, 3) : []

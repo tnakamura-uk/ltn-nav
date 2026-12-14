@@ -246,7 +246,7 @@
       html += `<button id="btnReroute" class="secondary" type="button" style="width:100%;margin-top:10px">現在地から再計算</button></div>`;
       $('out').innerHTML = html;
       $('btnReroute').onclick = run;
-      setStatus(`時間帯規制 ${res.restrictions.length} 件を確認（うち有効 ${res.restrictions.filter(r => r.active).length} 件）`);
+      setStatus(`時間帯規制 ${res.restrictions.length} 件を確認（うち有効 ${res.restrictions.filter(r => r.active).length} 件）／規制データ: ${res.dataDate ? res.dataDate.slice(0, 10) + ' 更新' : 'その場で取得'}`);
     } catch (e) {
       console.error(e);
       setStatus(e.message || String(e), true);

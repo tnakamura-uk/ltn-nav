@@ -237,7 +237,8 @@
       let html = `<div class="card"><h2>${res.avoided.length ? '規制を避けたルート' : 'このルートは時間帯規制に当たりません'}</h2>
         <div class="stats"><div><b>${fmtMin(res.route.duration)}</b>所要（目安）</div><div><b>${fmtKm(res.route.distance)}</b>距離</div><div><b>${res.avoided.length}</b>回避した規制</div></div>`;
       if (res.avoided.length) html += `<div class="note" style="margin-top:8px">最短ルートとの差: +${fmtMin(Math.max(0, res.route.duration - res.baseRoute.duration))}（赤い点線が規制を通る最短ルート）${unc ? `<br>うち ${unc} 件は学校休暇中なら解除の可能性あり（要確認）` : ''}</div>`;
-      if (res.stillHit.length) html += `<div class="note" style="color:var(--bad)">⚠ 回避できなかった規制が ${res.stillHit.length} 件あります。地図の赤い区間を確認してください。</div>`;
+      const nearEnd = res.stillHit.filter(r => [here, [dest.lat, dest.lng]].some(p => Math.hypot((r.mid[0] - p[0]) * 111000, (r.mid[1] - p[1]) * 69000) < 300)).length;
+      if (res.stillHit.length) html += `<div class="note" style="color:var(--bad)">⚠ 回避できなかった規制が ${res.stillHit.length} 件あります${nearEnd ? `（うち ${nearEnd} 件は出発地・目的地のすぐ近くで、そこを通らないと着けない可能性があります）` : ''}。地図の赤い区間を確認し、標識に従ってください。</div>`;
       html += `<a class="primary go" href="${esc(url)}" target="_blank" rel="noopener">Google マップで案内開始</a>`;
       if (res.waypoints.length) html += `<div class="note">回避のため経由地を ${res.waypoints.length} か所入れています。Google マップで経由地を消さないでください。</div>`;
       if (res.avoided.length) {

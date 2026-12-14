@@ -272,13 +272,13 @@
     const count = kind => [...avoid.values()].filter(v => v === kind).length;
     for (let iter = 0; iter < 5 && stillHit.length; iter++) {
       stillHit.forEach(x => {
-        if (!avoid.has(x.id)) avoid.set(x.id, 'loc');
+        if (!avoid.has(x.id)) avoid.set(x.id, count('loc') < MAX_LOCS ? 'loc' : 'ring');
         else if (avoid.get(x.id) === 'loc' && count('ring') < MAX_RINGS) avoid.set(x.id, 'ring');
       });
       // also pre-emptively avoid active restrictions close to the current route, nearest first
       all().filter(x => x.active && !avoid.has(x.id))
         .map(x => [x, distToLine(x.mid, cur.coords)]).filter(([, d]) => d < 400).sort((a, b) => a[1] - b[1])
-        .forEach(([x]) => { if (count('loc') < MAX_LOCS) avoid.set(x.id, 'loc'); });
+        .forEach(([x]) => { if (count('loc') < 30) avoid.set(x.id, 'loc'); }); // keep room for roads the route actually hits
       say(`規制 ${avoid.size} か所を避けて再計算中…（${iter + 1}回目）`);
       const ids = [...avoid.entries()];
       cur = await route(from, to, {

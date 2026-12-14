@@ -50,6 +50,16 @@
   dialog h2 { font-size:17px; margin:0 0 4px; }
   dialog a { color:var(--accent); }
   .legend { display:flex; gap:12px; flex-wrap:wrap; font-size:12px; color:var(--muted); margin-top:8px; }
+  button.drive { background:#b91c1c; margin-top:0; }
+  #driveBar { display:none; align-items:center; gap:10px; padding:10px 14px calc(env(safe-area-inset-bottom) + 10px); background:#fff; border-top:1px solid var(--line); font-size:15px; }
+  #driveBar #driveInfo { flex:1; }
+  body.driving main { display:none; }
+  body.driving #map { flex:1; height:auto; }
+  body.driving #driveBar { display:flex; }
+  #alert { display:none; position:fixed; left:8px; right:8px; top:calc(env(safe-area-inset-top) + 56px); z-index:1000; background:#b45309; color:#fff; border-radius:14px; padding:14px 16px; font-size:22px; font-weight:700; line-height:1.35; box-shadow:0 6px 20px rgba(0,0,0,.35); }
+  #alert.show { display:block; }
+  #alert.danger { background:#b91c1c; }
+  #alert small { display:block; font-size:16px; font-weight:500; margin-top:4px; }
 </style>
 </head>
 <body>
@@ -57,8 +67,17 @@
   <h1>London 規制回避ナビ <span class="pill" style="background:rgba(255,255,255,.15);color:#fff">試作版</span></h1>
   <button id="btnSettings" type="button">設定</button>
 </header>
+<div id="alert" role="alert" aria-live="assertive"></div>
 <div id="map"></div>
+<div id="driveBar">
+  <div id="driveInfo">走行モード</div>
+  <button id="btnFollow" class="secondary" type="button">現在地</button>
+  <button id="btnDriveEnd" class="secondary" type="button">終了</button>
+</div>
 <main>
+  <button id="btnDrive" class="primary drive" type="button">走行モード（周辺の規制を見張る）</button>
+  <div class="note" style="margin-top:6px">Google マップで案内を開始してから、このアプリに切り替えてこのボタンを押してください。規制中の道に近づくと、画面と音声でお知らせします（Google マップの音声案内はそのまま続きます）。</div>
+
   <label>出発地</label>
   <div id="here">現在地を取得中…</div>
 
@@ -126,7 +145,7 @@
   L_.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19, attribution: '© OpenStreetMap contributors'
   }).addTo(map);
-  L_.control.zoom({ position: 'topright' }).addTo(map);
+  L_.control.zoom({ position: 'bottomright' }).addTo(map);
   const layers = { restr: L_.layerGroup().addTo(map), route: L_.layerGroup().addTo(map) };
   let hereMarker = null, destMarker = null;
 
@@ -134,6 +153,8 @@
   let here = null;        // [lat, lng]
   let dest = null;        // {lat, lng, label}
   let lastResult = null;
+  let heading = null, lastFix = null;   // direction of travel (degrees from north)
+  const metres = (a, b) => Math.hypot((a[0] - b[0]) * 111200, (a[1] - b[1]) * 69300);
 
   function setStatus(msg, isErr) { const s = $('status'); s.textContent = msg || ''; s.className = isErr ? 'err' : ''; }
   function refreshButton() { $('btnRoute').disabled = !(here && dest); }
@@ -141,13 +162,18 @@
   // ---------- Location ----------
   if ('geolocation' in navigator) {
     navigator.geolocation.watchPosition(p => {
+      const prev = here;
       here = [p.coords.latitude, p.coords.longitude];
+      if (p.coords.heading != null && !isNaN(p.coords.heading) && (p.coords.speed || 0) > 1) heading = p.coords.heading;
+      else if (lastFix && metres(lastFix, here) > 8) heading = Logic.bearing(lastFix, here);
+      if (!lastFix || metres(lastFix, here) > 8) lastFix = here;
       $('here').textContent = `現在地（誤差 約${Math.round(p.coords.accuracy)}m）`;
       if (!hereMarker) {
         hereMarker = L_.circleMarker(here, { radius: 8, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 }).addTo(map);
         map.setView(here, 14);
       } else hereMarker.setLatLng(here);
       refreshButton();
+      if (driving) checkDrive(false);
     }, err => {
       $('here').textContent = '現在地を取得できません（位置情報の許可を確認してください）';
     }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 });
@@ -254,6 +280,80 @@
     } finally { refreshButton(); }
   }
   $('btnRoute').onclick = run;
+
+  // ---------- Driving mode: watch restrictions around the car ----------
+  const driveLayer = L_.layerGroup().addTo(map);
+  let driving = false, followMe = true, wakeLock = null, checking = false, driveTimer = null, lastCheck = { t: 0, p: null };
+  const alerted = new Map();
+  const hhmm = d => d.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit', hour12: false });
+  function speak(text) {
+    try { if (!('speechSynthesis' in window)) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'ja-JP'; u.rate = 1.05; speechSynthesis.speak(u); } catch (e) {}
+  }
+  async function keepAwake() {
+    try { if (driving && 'wakeLock' in navigator && document.visibilityState === 'visible') wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', () => { if (driving && document.visibilityState === 'visible') { keepAwake(); checkDrive(true); } });
+  function showAlert(html, cls) {
+    const a = $('alert'); a.innerHTML = html; a.className = 'show ' + (cls || '');
+    clearTimeout(showAlert.t); showAlert.t = setTimeout(() => { a.className = ''; }, 15000);
+  }
+  const sideWord = rel => rel < -20 ? '左前方' : rel > 20 ? '右前方' : '前方';
+  const untilText = r => r.changeAt ? `${hhmm(r.changeAt)}まで` : '';
+  async function checkDrive(force) {
+    if (!driving || !here || checking) return;
+    const now = Date.now();
+    if (!force && lastCheck.p && now - lastCheck.t < 4000 && metres(lastCheck.p, here) < 15) return;
+    checking = true;
+    try {
+      const list = await Logic.nearby(here, 500, settings.vehicle, new Date());
+      lastCheck = { t: now, p: here };
+      driveLayer.clearLayers();
+      list.slice().reverse().forEach(r => L_.polyline(r.line, { color: r.active ? '#dc2626' : '#9aa5b1', weight: r.active ? 8 : 5, opacity: r.active ? .9 : .7 })
+        .bindPopup(`<b>${esc(r.name)}</b><br>${esc(r.active ? r.label + '（規制中）' : '時間外')}<br><small>${esc(r.summary)}</small>`).addTo(driveLayer));
+      const act = list.filter(r => r.active);
+      $('driveInfo').innerHTML = act.length ? `周辺500m: <b style="color:#b91c1c">規制中 ${act.length} 区間</b>` : '周辺500m: 規制中の道はありません';
+      const fire = (key, html, voice, cls) => {
+        const last = alerted.get(key); if (last && now - last < 5 * 60000) return;
+        alerted.set(key, now); showAlert(html, cls); speak(voice);
+        try { if (navigator.vibrate) navigator.vibrate([300, 150, 300]); } catch (e) {}
+      };
+      const on = act.find(r => r.dist < 12);
+      if (on) {
+        fire('on:' + on.name, `⚠ 規制区間を走行中<br>${esc(on.name)}<small>${esc(on.label)} ${untilText(on)}</small>`, `注意。${on.name}は、ただいま${on.label}です。`, 'danger');
+      } else if (heading !== null) {
+        const ahead = act.filter(r => r.dist < 180)
+          .map(r => ({ r, rel: ((Logic.bearing(here, r.nearest) - heading + 540) % 360) - 180 }))
+          .filter(x => Math.abs(x.rel) < 40).sort((a, b) => a.r.dist - b.r.dist)[0];
+        if (ahead) {
+          const m = Math.max(10, Math.round(ahead.r.dist / 10) * 10), side = sideWord(ahead.rel);
+          fire('ahead:' + ahead.r.name, `${side} ${m}m<br>${esc(ahead.r.name)}<small>${esc(ahead.r.label)} ${untilText(ahead.r)}</small>`,
+            `${m}メートル先、${side}の${ahead.r.name}は、ただいま${ahead.r.label}です。`);
+        }
+      }
+      if (followMe) map.setView(here, Math.max(map.getZoom(), 16), { animate: true });
+    } catch (e) {
+      $('driveInfo').textContent = '規制データを取得できませんでした（自動で再試行します）';
+    } finally { checking = false; }
+  }
+  map.on('dragstart', () => { if (driving) followMe = false; });
+  $('btnFollow').onclick = () => { followMe = true; if (here) map.setView(here, 17); };
+  $('btnDrive').onclick = () => {
+    if (!here) { setStatus('現在地を取得できるまでお待ちください（位置情報の許可も確認してください）', true); return; }
+    driving = true; followMe = true; alerted.clear(); lastCheck = { t: 0, p: null };
+    document.body.classList.add('driving');
+    setTimeout(() => { map.invalidateSize(); map.setView(here, 17); }, 50);
+    speak('走行モードを開始しました。規制中の道に近づくとお知らせします。');
+    keepAwake();
+    clearInterval(driveTimer); driveTimer = setInterval(() => checkDrive(true), 30000);
+    checkDrive(true);
+  };
+  $('btnDriveEnd').onclick = () => {
+    driving = false; clearInterval(driveTimer); driveLayer.clearLayers(); $('alert').className = '';
+    document.body.classList.remove('driving');
+    try { if (wakeLock) wakeLock.release(); } catch (e) {}
+    wakeLock = null;
+    setTimeout(() => map.invalidateSize(), 50);
+  };
 
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

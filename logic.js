@@ -303,7 +303,51 @@
     };
   }
 
-  const api = { planRoute, geocode, decodePolyline6, googleMapsUrl, assess, parseConditional, evalCondition, divergenceWaypoints, distToLine, midpoint, summarise };
+  // ---------- driving mode: restrictions around the current position ----------
+  const RESTRICT_LABEL = {
+    no: '進入禁止', permissive_no: '進入禁止', private: '関係車両以外 進入禁止', permit: '許可車以外 進入禁止',
+    destination: '通り抜け禁止（沿道の用事のみ可）', delivery: '配送車以外 進入禁止', customers: '利用者以外 進入禁止'
+  };
+  function closest(p, line) { // nearest point of a polyline to p, with distance in metres
+    const [px, py] = xy(p); let best = { d: Infinity, pt: line[0] };
+    for (let i = 1; i < line.length; i++) {
+      const [ax, ay] = xy(line[i - 1]), [bx, by] = xy(line[i]);
+      const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+      let t = l2 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0; t = Math.max(0, Math.min(1, t));
+      const cx = ax + t * dx, cy = ay + t * dy, d = Math.hypot(px - cx, py - cy);
+      if (d < best.d) best = { d, pt: [cy / KY, cx / KX] };
+    }
+    return best;
+  }
+  function bearing(a, b) { const [ax, ay] = xy(a), [bx, by] = xy(b); return (Math.atan2(bx - ax, by - ay) * 180 / Math.PI + 360) % 360; }
+  function nextChange(tags, now) { // when the restriction next switches on or off (null if unknown)
+    let t = null;
+    Object.keys(tags).filter(k => /:conditional$/.test(k)).forEach(k => parseConditional(tags[k]).forEach(e => {
+      if (!RESTRICTIVE.has(e.val)) return;
+      let c = e.cond.replace(/\s+AND\s+.*$/i, '');
+      if (/\bSH\b/.test(c)) c = c.replace(/;?\s*SH\s+off\b/gi, '').replace(/,?\s*SH\b[^;,]{0,}/g, '').trim();
+      try { const n = new root.opening_hours(c, NOMINATIM_CTX, { mode: 0 }).getNextChange(now); if (n && (!t || n < t)) t = n; } catch (err) { }
+    }));
+    return t;
+  }
+  let areaCache = null; // { b, ways } - roads fetched for a 2 km box, reused while we stay inside it
+  async function nearby(pos, radiusM, vehicle, now) {
+    const box = r => ({ s: pos[0] - r / KY, n: pos[0] + r / KY, w: pos[1] - r / KX, e: pos[1] + r / KX });
+    const want = box(radiusM);
+    if (!areaCache || !inside(areaCache.b, want)) { const b = box(2000); areaCache = { b, ways: await overpass(b) }; }
+    const later = new Date(now.getTime() + 60000), out = [];
+    for (const w of areaCache.ways) {
+      const c = closest(pos, w.line);
+      if (c.d > radiusM) continue;
+      const a = assess(w.tags, vehicle, now, later);
+      if (!a) continue;
+      out.push({ id: w.id, name: w.name, line: w.line, tags: w.tags, active: a.restricted, uncertain: !!a.uncertain,
+        label: RESTRICT_LABEL[a.val] || '時間帯規制', summary: summarise(w.tags), dist: c.d, nearest: c.pt, changeAt: nextChange(w.tags, now) });
+    }
+    return out.sort((x, y) => x.dist - y.dist);
+  }
+
+  const api = { planRoute, geocode, decodePolyline6, googleMapsUrl, assess, parseConditional, evalCondition, divergenceWaypoints, distToLine, midpoint, summarise, nearby, bearing, closest, nextChange };
   root.Logic = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

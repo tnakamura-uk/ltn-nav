@@ -1,6 +1,26 @@
 // London 規制回避ナビ — routing & restriction logic (no UI).
 (function (root) {
   'use strict';
+  // ---------- language ----------
+  const TXT = {
+    ja: {
+      calcBase: '最短ルートを計算中…', loading: '時間帯の通行規制を取得中…', avoiding: '規制 {n} か所を避けて再計算中…（{i}回目）', more: '規制データを追加取得中…',
+      searchFail: '検索に失敗しました。少し待ってからもう一度お試しください', noConn: 'ルート計算サーバーに接続できませんでした。電波の良い場所でもう一度お試しください',
+      busy: 'ルート計算サーバーが混み合っています。数秒待ってからもう一度お試しください', noRoute: 'ルートが見つかりませんでした',
+      osmFail: '規制データ（OpenStreetMap）を取得できませんでした: ', unnamed: '名称のない道路', timed: '時間帯規制',
+      days: ['月', '火', '水', '木', '金', '土', '日'], sh: '学校休暇中は除く', ph: '祝日は除く'
+    },
+    en: {
+      calcBase: 'Calculating the shortest route…', loading: 'Loading timed restrictions…', avoiding: 'Recalculating to avoid {n} restriction(s)… (pass {i})', more: 'Loading more restriction data…',
+      searchFail: 'Search failed. Please try again in a moment', noConn: "Couldn't reach the routing server. Please try again with a better signal",
+      busy: 'The routing server is busy. Please try again in a few seconds', noRoute: 'No route found',
+      osmFail: "Couldn't load restriction data (OpenStreetMap): ", unnamed: 'Unnamed road', timed: 'Timed restriction',
+      days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], sh: 'not in school holidays', ph: 'not on bank holidays'
+    }
+  };
+  let lang = 'ja';
+  const tr = (k, v) => String(TXT[lang][k] !== undefined ? TXT[lang][k] : TXT.ja[k]).replace(/\{(\w+)\}/g, (m, n) => (v && n in v) ? v[n] : m);
+  function setLang(l) { lang = TXT[l] ? l : 'en'; }
   const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
   const NOMINATIM_CTX = { lat: 51.5, lon: -0.12, address: { country_code: 'gb', state: 'England' } };
   const RESTRICTIVE = new Set(['no', 'private', 'destination', 'delivery', 'customers', 'permit', 'permissive_no']);
@@ -123,10 +143,13 @@
     const parts = [];
     Object.keys(tags).filter(k => /:conditional$/.test(k)).forEach(k => {
       parseConditional(tags[k]).forEach(e => {
-        if (RESTRICTIVE.has(e.val)) parts.push(e.cond.replace(/\bMo\b/g, '月').replace(/\bTu\b/g, '火').replace(/\bWe\b/g, '水').replace(/\bTh\b/g, '木').replace(/\bFr\b/g, '金').replace(/\bSa\b/g, '土').replace(/\bSu\b/g, '日').replace(/\bSH off\b/g, '学校休暇中は除く').replace(/\bPH off\b/g, '祝日は除く'));
+        if (!RESTRICTIVE.has(e.val)) return;
+        let c = e.cond.replace(/\bSH off\b/g, tr('sh')).replace(/\bPH off\b/g, tr('ph'));
+        ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].forEach((k, i) => { c = c.replace(new RegExp('\\b' + k + '\\b', 'g'), TXT[lang].days[i]); });
+        parts.push(c);
       });
     });
-    return [...new Set(parts)].join(' / ') || '時間帯規制';
+    return [...new Set(parts)].join(' / ') || tr('timed');
   }
 
   // ---------- network (no API keys needed) ----------
@@ -161,7 +184,7 @@
     const p = new URLSearchParams({ q, limit: '6', lang: 'en', bbox: '-0.56,51.26,0.33,51.72' });
     if (near) { p.set('lat', near[0]); p.set('lon', near[1]); }
     const res = await fetch('https://photon.komoot.io/api/?' + p);
-    if (!res.ok) throw new Error('検索に失敗しました。少し待ってからもう一度お試しください');
+    if (!res.ok) throw new Error(tr('searchFail'));
     const j = await res.json();
     return (j.features || []).map(f => {
       const pr = f.properties || {};
@@ -184,25 +207,44 @@
     let res;
     try {
       res = await fetch(VALHALLA, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    } catch (e) { throw new Error('ルート計算サーバーに接続できませんでした。電波の良い場所でもう一度お試しください'); }
+    } catch (e) { throw new Error(tr('noConn')); }
     const j = await res.json().catch(() => ({}));
     if (!res.ok || !j.trip) {
-      if (res.status === 429) throw new Error('ルート計算サーバーが混み合っています。数秒待ってからもう一度お試しください');
-      throw new Error('ルートが見つかりませんでした' + (j.error ? '（' + j.error + '）' : ''));
+      if (res.status === 429) throw new Error(tr('busy'));
+      throw new Error(tr('noRoute') + (j.error ? ' (' + j.error + ')' : ''));
     }
     const coords = [];
     j.trip.legs.forEach(l => decodePolyline6(l.shape).forEach(p => coords.push(p)));
     return { coords, distance: (j.trip.summary.length || 0) * 1000, duration: j.trip.summary.time || 0 };
   }
-  // Prebuilt London data (refreshed nightly by GitHub Actions) - fast and does not depend on busy public servers.
-  let dataset = null, dataDate = null;
+  // Prebuilt regional data (refreshed nightly by GitHub Actions) - fast and does not depend on busy public servers.
+  let regionIds = ['london'], regionsMeta = null, dataDate = null;
+  const fileCache = {};
+  async function loadRegions() {
+    if (!regionsMeta) regionsMeta = fetch('data/regions.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null);
+    const m = await regionsMeta;
+    if (!m) { regionsMeta = null; return [{ id: 'london', name: { ja: 'ロンドン', en: 'London' }, file: 'data/london.json', bbox: [51.28, -0.52, 51.70, 0.34] }]; }
+    return m.regions;
+  }
+  function setRegions(ids) { regionIds = ids && ids.length ? ids.slice() : ['london']; areaCache = null; }
   async function fromDataset(b) {
-    if (!dataset) dataset = fetch('data/london.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null);
-    const d = await dataset;
-    if (!d || !Array.isArray(d.ways)) { dataset = null; return null; }
-    dataDate = d.generated || null;
-    return d.ways.filter(w => w[3].some(p => p[0] >= b.s && p[0] <= b.n && p[1] >= b.w && p[1] <= b.e))
-      .map(w => ({ id: w[0], tags: w[2], line: w[3], name: w[1] || '名称のない道路' }));
+    const hit = (await loadRegions()).filter(r => regionIds.includes(r.id) && !(b.n < r.bbox[0] || b.s > r.bbox[2] || b.e < r.bbox[1] || b.w > r.bbox[3]));
+    if (!hit.length) return null; // outside the chosen regions: ask the live server instead
+    const ids = new Set(), out = []; let loaded = 0, oldest = null;
+    for (const r of hit) {
+      if (!fileCache[r.file]) fileCache[r.file] = fetch(r.file, { cache: 'no-cache' }).then(x => x.ok ? x.json() : null).catch(() => null);
+      const d = await fileCache[r.file];
+      if (!d || !Array.isArray(d.ways)) { delete fileCache[r.file]; continue; }
+      loaded++;
+      if (d.generated && (!oldest || d.generated < oldest)) oldest = d.generated;
+      for (const w of d.ways) {
+        if (ids.has(w[0]) || !w[3].some(p => p[0] >= b.s && p[0] <= b.n && p[1] >= b.w && p[1] <= b.e)) continue;
+        ids.add(w[0]); out.push({ id: w[0], tags: w[2], line: w[3], name: w[1] || tr('unnamed') });
+      }
+    }
+    if (!loaded) return null;
+    dataDate = oldest;
+    return out;
   }
   async function overpass(b) {
     const pre = await fromDataset(b);
@@ -217,11 +259,11 @@
         const j = JSON.parse(await res.text()); // some mirrors answer errors as HTML with status 200
         return (j.elements || []).filter(e => e.geometry && e.geometry.length > 1).map(e => ({
           id: e.id, tags: e.tags || {}, line: e.geometry.map(g => [g.lat, g.lon]),
-          name: (e.tags && (e.tags.name || e.tags.ref)) || '名称のない道路'
+          name: (e.tags && (e.tags.name || e.tags.ref)) || tr('unnamed')
         }));
       } catch (e) { lastErr = e; }
     }
-    throw new Error('規制データ（OpenStreetMap）を取得できませんでした: ' + (lastErr && lastErr.message));
+    throw new Error(tr('osmFail') + (lastErr && lastErr.message));
   }
 
   // ---------- divergence → Google Maps waypoints ----------
@@ -249,12 +291,12 @@
   // ---------- main ----------
   async function planRoute({ vehicle, from, to, depart, onProgress }) {
     const say = onProgress || (() => {});
-    say('最短ルートを計算中…');
+    say(tr('calcBase'));
     const baseRoute = await route(from, to, null);
     const winFrom = depart, winTo = new Date(depart.getTime() + baseRoute.duration * 1000 * 1.5 + WINDOW_PAD_MS);
 
     let fetched = bounds(baseRoute.coords, 0.012);
-    say('時間帯の通行規制を取得中…');
+    say(tr('loading'));
     let ways = await overpass(fetched);
     const seen = new Map();
     const ingest = list => list.forEach(w => {
@@ -279,7 +321,7 @@
       all().filter(x => x.active && !avoid.has(x.id))
         .map(x => [x, distToLine(x.mid, cur.coords)]).filter(([, d]) => d < 400).sort((a, b) => a[1] - b[1])
         .forEach(([x]) => { if (count('loc') < 30) avoid.set(x.id, 'loc'); }); // keep room for roads the route actually hits
-      say(`規制 ${avoid.size} か所を避けて再計算中…（${iter + 1}回目）`);
+      say(tr('avoiding', { n: avoid.size, i: iter + 1 }));
       const ids = [...avoid.entries()];
       cur = await route(from, to, {
         locations: ids.filter(([, k]) => k === 'loc').map(([id]) => seen.get(id).mid),
@@ -288,7 +330,7 @@
       const nb = bounds(cur.coords, 0.006);
       if (!inside(fetched, nb)) {
         fetched = { s: Math.min(fetched.s, nb.s), w: Math.min(fetched.w, nb.w), n: Math.max(fetched.n, nb.n), e: Math.max(fetched.e, nb.e) };
-        say('規制データを追加取得中…');
+        say(tr('more'));
         ingest(await overpass(fetched));
       }
       stillHit = hits(cur);
@@ -305,8 +347,10 @@
 
   // ---------- driving mode: restrictions around the current position ----------
   const RESTRICT_LABEL = {
-    no: '進入禁止', permissive_no: '進入禁止', private: '関係車両以外 進入禁止', permit: '許可車以外 進入禁止',
-    destination: '通り抜け禁止（沿道の用事のみ可）', delivery: '配送車以外 進入禁止', customers: '利用者以外 進入禁止'
+    ja: { no: '進入禁止', permissive_no: '進入禁止', private: '関係車両以外 進入禁止', permit: '許可車以外 進入禁止',
+      destination: '通り抜け禁止（沿道の用事のみ可）', delivery: '配送車以外 進入禁止', customers: '利用者以外 進入禁止' },
+    en: { no: 'closed to motor vehicles', permissive_no: 'closed to motor vehicles', private: 'access only', permit: 'permit holders only',
+      destination: 'no through traffic', delivery: 'deliveries only', customers: 'customers only' }
   };
   function closest(p, line) { // nearest point of a polyline to p, with distance in metres
     const [px, py] = xy(p); let best = { d: Infinity, pt: line[0] };
@@ -342,12 +386,12 @@
       const a = assess(w.tags, vehicle, now, later);
       if (!a) continue;
       out.push({ id: w.id, name: w.name, line: w.line, tags: w.tags, active: a.restricted, uncertain: !!a.uncertain,
-        label: RESTRICT_LABEL[a.val] || '時間帯規制', summary: summarise(w.tags), dist: c.d, nearest: c.pt, changeAt: nextChange(w.tags, now) });
+        label: RESTRICT_LABEL[lang][a.val] || tr('timed'), summary: summarise(w.tags), dist: c.d, nearest: c.pt, changeAt: nextChange(w.tags, now) });
     }
     return out.sort((x, y) => x.dist - y.dist);
   }
 
-  const api = { planRoute, geocode, decodePolyline6, googleMapsUrl, assess, parseConditional, evalCondition, divergenceWaypoints, distToLine, midpoint, summarise, nearby, bearing, closest, nextChange };
+  const api = { planRoute, geocode, decodePolyline6, googleMapsUrl, assess, parseConditional, evalCondition, divergenceWaypoints, distToLine, midpoint, summarise, nearby, bearing, closest, nextChange, setLang, setRegions, loadRegions };
   root.Logic = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -15,9 +15,9 @@
   * { box-sizing:border-box; }
   html,body { margin:0; height:100%; font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif; color:var(--ink); background:var(--bg); }
   body { display:flex; flex-direction:column; }
-  header { display:flex; align-items:center; justify-content:space-between; padding:calc(env(safe-area-inset-top) + 8px) 14px 8px; background:var(--accent); color:#fff; }
+  header { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:calc(env(safe-area-inset-top) + 8px) 14px 8px; background:var(--accent); color:#fff; }
   header h1 { font-size:16px; margin:0; font-weight:600; }
-  header button { background:none; border:1px solid rgba(255,255,255,.5); color:#fff; border-radius:8px; padding:6px 10px; font-size:14px; }
+  header button { background:none; border:1px solid rgba(255,255,255,.5); color:#fff; border-radius:8px; padding:6px 10px; font-size:14px; flex:0 0 auto; }
   #map { height:45vh; min-height:240px; }
   main { flex:1; overflow:auto; padding:12px 14px calc(env(safe-area-inset-bottom) + 16px); }
   label { display:block; font-size:12px; color:var(--muted); margin:10px 0 4px; }
@@ -29,7 +29,7 @@
   a.go { background:var(--go); }
   button.secondary { font-size:15px; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:#fff; }
   button:disabled { opacity:.5; }
-  .pill { display:inline-block; font-size:12px; padding:2px 8px; border-radius:99px; background:#e8edf2; color:var(--muted); }
+  .pill { display:inline-block; font-size:12px; padding:2px 8px; border-radius:99px; background:rgba(255,255,255,.15); color:#fff; }
   #here { font-size:14px; padding:10px; background:#fff; border:1px solid var(--line); border-radius:10px; }
   #results { list-style:none; margin:6px 0 0; padding:0; background:#fff; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
   #results:empty { display:none; }
@@ -45,10 +45,15 @@
   .rlist li { padding:6px 0; border-top:1px solid var(--line); }
   .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px; vertical-align:middle; }
   .note { font-size:12px; color:var(--muted); line-height:1.5; margin-top:14px; }
-  dialog { border:none; border-radius:14px; width:min(92vw,420px); padding:16px; }
+  .note ul { margin:0; padding-left:1.2em; }
+  dialog { border:none; border-radius:14px; width:min(92vw,420px); max-height:88vh; padding:16px; }
   dialog::backdrop { background:rgba(0,0,0,.4); }
   dialog h2 { font-size:17px; margin:0 0 4px; }
-  dialog a { color:var(--accent); }
+  #regionList { max-height:34vh; overflow:auto; border:1px solid var(--line); border-radius:10px; padding:4px 10px; background:#fff; }
+  #regionList label { display:flex; align-items:center; gap:10px; margin:0; padding:9px 0; font-size:15px; color:var(--ink); border-top:1px solid var(--line); }
+  #regionList label:first-child { border-top:none; }
+  #regionList input { width:20px; height:20px; flex:0 0 auto; }
+  #regionList small { color:var(--muted); margin-left:auto; }
   .legend { display:flex; gap:12px; flex-wrap:wrap; font-size:12px; color:var(--muted); margin-top:8px; }
   button.drive { background:#b91c1c; margin-top:0; }
   #driveBar { display:none; align-items:center; gap:10px; padding:10px 14px calc(env(safe-area-inset-bottom) + 10px); background:#fff; border-top:1px solid var(--line); font-size:15px; }
@@ -64,65 +69,68 @@
 </head>
 <body>
 <header>
-  <h1>London 規制回避ナビ <span class="pill" style="background:rgba(255,255,255,.15);color:#fff">試作版</span></h1>
-  <button id="btnSettings" type="button">設定</button>
+  <h1><span data-t="appName"></span> <span class="pill" data-t="beta"></span></h1>
+  <button id="btnSettings" type="button" data-t="settings"></button>
 </header>
 <div id="alert" role="alert" aria-live="assertive"></div>
 <div id="map"></div>
 <div id="driveBar">
-  <div id="driveInfo">走行モード</div>
-  <button id="btnFollow" class="secondary" type="button">現在地</button>
-  <button id="btnDriveEnd" class="secondary" type="button">終了</button>
+  <div id="driveInfo"></div>
+  <button id="btnFollow" class="secondary" type="button" data-t="follow"></button>
+  <button id="btnDriveEnd" class="secondary" type="button" data-t="end"></button>
 </div>
 <main>
-  <button id="btnDrive" class="primary drive" type="button">走行モード（周辺の規制を見張る）</button>
-  <div class="note" style="margin-top:6px">Google マップで案内を開始してから、このアプリに切り替えてこのボタンを押してください。規制中の道に近づくと、画面と音声でお知らせします（Google マップの音声案内はそのまま続きます）。</div>
+  <button id="btnDrive" class="primary drive" type="button" data-t="driveBtn"></button>
+  <div class="note" style="margin-top:6px" data-t="driveNote"></div>
 
-  <label>出発地</label>
-  <div id="here">現在地を取得中…</div>
+  <label data-t="from"></label>
+  <div id="here" data-t="locating"></div>
 
-  <label for="q">目的地（住所・郵便番号・施設名。地図をタップしても指定できます）</label>
+  <label for="q" data-t="destLabel"></label>
   <div class="row">
-    <input id="q" type="search" placeholder="例: SE1 7PB / Brixton station" autocomplete="off" enterkeyhint="search">
-    <button id="btnSearch" class="secondary shrink" type="button">検索</button>
+    <input id="q" type="search" autocomplete="off" enterkeyhint="search" data-tp="destPh">
+    <button id="btnSearch" class="secondary shrink" type="button" data-t="search"></button>
   </div>
   <ul id="results"></ul>
   <div id="destLabel" class="note" style="margin-top:6px"></div>
 
-  <label for="depart">出発時刻（空欄なら今すぐ）</label>
+  <label for="depart" data-t="depart"></label>
   <input id="depart" type="datetime-local">
 
-  <button id="btnRoute" class="primary" type="button" disabled>規制を避けたルートを計算</button>
+  <button id="btnRoute" class="primary" type="button" disabled data-t="calc"></button>
   <div id="status"></div>
 
   <div id="out"></div>
 
   <div class="legend">
-    <span><span class="dot" style="background:#b91c1c"></span>時間帯の規制（有効中）</span>
-    <span><span class="dot" style="background:#9aa5b1"></span>時間帯の規制（時間外）</span>
-    <span><span class="dot" style="background:#2563eb"></span>計算したルート</span>
+    <span><span class="dot" style="background:#b91c1c"></span><span data-t="legendOn"></span></span>
+    <span><span class="dot" style="background:#9aa5b1"></span><span data-t="legendOff"></span></span>
+    <span><span class="dot" style="background:#2563eb"></span><span data-t="legendRoute"></span></span>
   </div>
 
-  <p class="note">
-    ・規制データは OpenStreetMap に登録された時間帯付きの通行規制から取得しています。登録漏れ・古い情報がありえます。<b>必ず現地の標識に従ってください。</b><br>
-    ・スクールストリートの「学校休暇中は解除」は判定できないため、休暇中も有効として扱います（その場合は「要確認」と表示）。<br>
-    ・道を外れると Google マップがルートを引き直し、規制エリアを通ることがあります。停車中にこの画面で「再計算」してください。<br>
-    ・運転中にスマホを手に持って操作しないでください。<br>
-    ・地図データ © OpenStreetMap contributors／ルート計算 Valhalla（FOSSGIS）／住所検索 Photon・postcodes.io
-  </p>
+  <div class="note" data-th="notes"></div>
 </main>
 
 <dialog id="dlg">
-  <h2>設定</h2>
-  <label for="vehicle">車の種類</label>
-  <select id="vehicle">
-    <option value="car">自家用車・PHV（ミニキャブ／Uber 等）</option>
-    <option value="taxi">ブラックキャブ（ライセンス・タクシー）</option>
-    <option value="goods">バン・配送車</option>
+  <h2 data-t="settings"></h2>
+  <label for="language" data-t="language"></label>
+  <select id="language">
+    <option value="auto" data-t="langAuto"></option>
+    <option value="ja">日本語</option>
+    <option value="en">English</option>
   </select>
+  <label for="vehicle" data-t="vehicle"></label>
+  <select id="vehicle">
+    <option value="car" data-t="vCar"></option>
+    <option value="taxi" data-t="vTaxi"></option>
+    <option value="goods" data-t="vGoods"></option>
+  </select>
+  <label data-t="regions"></label>
+  <div id="regionList"></div>
+  <div class="note" style="margin-top:6px" data-t="regionsNote"></div>
   <div class="row" style="margin-top:16px">
-    <button id="btnClose" class="secondary" type="button">閉じる</button>
-    <button id="btnSave" class="primary" type="button" style="margin-top:0">保存</button>
+    <button id="btnClose" class="secondary" type="button" data-t="close"></button>
+    <button id="btnSave" class="primary" type="button" style="margin-top:0" data-t="save"></button>
   </div>
 </dialog>
 
@@ -138,7 +146,88 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
   };
-  const settings = { vehicle: store.get('vehicle', 'car') };
+  const settings = {
+    vehicle: store.get('vehicle', 'car'),
+    language: store.get('language', 'auto'),
+    regions: (store.get('regions', 'london') || 'london').split(',').filter(Boolean)
+  };
+
+  // ---------- Text in each language ----------
+  const T = {
+    ja: {
+      appName: 'London 規制回避ナビ', beta: '試作版', settings: '設定', follow: '現在地', end: '終了',
+      driveBtn: '走行モード（周辺の規制を見張る）',
+      driveNote: 'Google マップで案内を開始してから、このアプリに切り替えてこのボタンを押してください。規制中の道に近づくと、画面と音声でお知らせします（Google マップの音声案内はそのまま続きます）。',
+      from: '出発地', locating: '現在地を取得中…', hereAcc: '現在地（誤差 約{a}m）',
+      noLoc: '現在地を取得できません（位置情報の許可を確認してください）', noGeo: 'この端末では位置情報が使えません',
+      destLabel: '目的地（住所・郵便番号・施設名。地図をタップしても指定できます）', destPh: '例: SE1 7PB / Brixton station', search: '検索',
+      destIs: '目的地: {d}', mapPoint: '地図で指定した地点 ({lat}, {lng})', destTip: '目的地',
+      depart: '出発時刻（空欄なら今すぐ）', calc: '規制を避けたルートを計算', searching: '検索中…', notFound: '見つかりませんでした',
+      legendOn: '時間帯の規制（有効中）', legendOff: '時間帯の規制（時間外）', legendRoute: '計算したルート',
+      notes: '<ul><li>規制データは OpenStreetMap に登録された時間帯付きの通行規制から取得しています。登録漏れ・古い情報がありえます。<b>必ず現地の標識に従ってください。</b></li><li>スクールストリートの「学校休暇中は解除」は判定できないため、休暇中も有効として扱います（その場合は「要確認」と表示）。</li><li>運転中にスマホを手に持って操作しないでください。</li><li>地図データ © OpenStreetMap contributors（ODbL）／ルート計算 Valhalla（FOSSGIS）／住所検索 Photon・postcodes.io</li></ul>',
+      language: '言語 / Language', langAuto: '自動（端末の設定）', vehicle: '車の種類',
+      vCar: '自家用車・PHV（ミニキャブ／Uber 等）', vTaxi: 'ブラックキャブ（ライセンス・タクシー）', vGoods: 'バン・配送車',
+      regions: '規制データの地域', regionsNote: 'よく走る地域を選んでください。選んだ地域のデータは毎晩自動で更新されます。選んでいない地域では、その都度サーバーに問い合わせるため遅くなることがあります。',
+      regionsLoading: '地域の一覧を読み込み中…', waysN: '{n} 区間', close: '閉じる', save: '保存', saved: '設定を保存しました', needRegion: '地域を1つ以上選んでください',
+      avoidTitle: '規制を避けたルート', clearTitle: 'このルートは時間帯規制に当たりません', estTime: '所要（目安）', dist: '距離', avoidedN: '回避した規制',
+      min: '{n}分', diff: '最短ルートとの差: +{m}（赤い点線が規制を通る最短ルート）', unc: 'うち {n} 件は学校休暇中なら解除の可能性あり（要確認）',
+      stillHit: '⚠ 回避できなかった規制が {n} 件あります{near}。地図の赤い区間を確認し、標識に従ってください。',
+      nearEnd: '（うち {n} 件は出発地・目的地のすぐ近くで、そこを通らないと着けない可能性があります）',
+      gmaps: 'Google マップで案内開始', wpNote: '回避のため経由地を {n} か所入れています。Google マップで経由地を消さないでください。',
+      check: '（要確認）', reroute: '現在地から再計算',
+      statusDone: '時間帯規制 {n} 件を確認（うち有効 {a} 件）／規制データ: {d}', dataDate: '{d} 更新', dataLive: 'その場で取得',
+      popOn: 'この時間帯は通行不可', popUnc: '有効として扱っています（要確認）', popOff: 'この時間帯は対象外', popOsm: 'OSM で見る / 修正する',
+      inForce: '規制中', notInForce: '時間外',
+      driveInfoN: '周辺500m: <b style="color:#b91c1c">規制中 {n} 区間</b>', driveInfo0: '周辺500m: 規制中の道はありません',
+      driveFail: '規制データを取得できませんでした（自動で再試行します）', onRoad: '⚠ 規制区間を走行中', until: '{t}まで',
+      left: '左前方', right: '右前方', ahead: '前方', waitLoc: '現在地を取得できるまでお待ちください（位置情報の許可も確認してください）',
+      sayStart: '走行モードを開始しました。規制中の道に近づくとお知らせします。',
+      sayAhead: '{m}メートル先、{side}の{name}は、ただいま{label}です。', sayOn: '注意。{name}は、ただいま{label}です。'
+    },
+    en: {
+      appName: 'London Restriction Navi', beta: 'Beta', settings: 'Settings', follow: 'Centre', end: 'End',
+      driveBtn: 'Drive mode (watch nearby restrictions)',
+      driveNote: 'Start navigation in Google Maps, then switch to this app and tap this button. You will get on-screen and spoken alerts when you approach a road that is restricted right now (Google Maps keeps giving its own voice directions).',
+      from: 'From', locating: 'Getting your location…', hereAcc: 'Current location (±{a} m)',
+      noLoc: "Can't get your location (check location permission)", noGeo: "Location isn't available on this device",
+      destLabel: 'Destination (address, postcode or place — or tap the map)', destPh: 'e.g. SE1 7PB / Brixton station', search: 'Search',
+      destIs: 'Destination: {d}', mapPoint: 'Point on the map ({lat}, {lng})', destTip: 'Destination',
+      depart: 'Departure time (blank = now)', calc: 'Plan a route avoiding restrictions', searching: 'Searching…', notFound: 'Nothing found',
+      legendOn: 'Timed restriction (in force)', legendOff: 'Timed restriction (not in force)', legendRoute: 'Planned route',
+      notes: '<ul><li>Restriction data comes from timed access restrictions mapped in OpenStreetMap. Some may be missing or out of date. <b>Always follow the signs on the street.</b></li><li>School holidays cannot be detected, so school-street restrictions are treated as in force during holidays too (marked “check”).</li><li>Do not hold or operate your phone while driving.</li><li>Map data © OpenStreetMap contributors (ODbL) / routing Valhalla (FOSSGIS) / search Photon, postcodes.io</li></ul>',
+      language: 'Language / 言語', langAuto: 'Automatic (device setting)', vehicle: 'Vehicle',
+      vCar: 'Car / private hire (minicab, Uber etc.)', vTaxi: 'Black cab (licensed taxi)', vGoods: 'Van / delivery',
+      regions: 'Regions for restriction data', regionsNote: 'Choose the regions you drive in. Their data is refreshed automatically every night. Elsewhere the app asks a public server each time, which can be slow.',
+      regionsLoading: 'Loading regions…', waysN: '{n} roads', close: 'Close', save: 'Save', saved: 'Settings saved', needRegion: 'Please choose at least one region',
+      avoidTitle: 'Route avoiding restrictions', clearTitle: 'No timed restrictions on this route', estTime: 'Est. time', dist: 'Distance', avoidedN: 'Avoided',
+      min: '{n} min', diff: 'Compared with the shortest route: +{m} (red dashed line = shortest route through restrictions)', unc: '{n} of these may be lifted in school holidays (check the signs)',
+      stillHit: '⚠ {n} restriction(s) could not be avoided{near}. Check the red sections on the map and follow the signs.',
+      nearEnd: ' ({n} close to your start or destination – you may not be able to get there any other way)',
+      gmaps: 'Start in Google Maps', wpNote: '{n} via point(s) added to avoid restrictions. Do not remove them in Google Maps.',
+      check: ' (check)', reroute: 'Recalculate from here',
+      statusDone: 'Checked {n} timed restrictions ({a} in force) / data: {d}', dataDate: 'updated {d}', dataLive: 'fetched live',
+      popOn: 'No entry at this time', popUnc: 'Treated as in force (check the signs)', popOff: 'Not in force at this time', popOsm: 'View / edit on OSM',
+      inForce: 'in force', notInForce: 'not in force',
+      driveInfoN: 'Within 500 m: <b style="color:#b91c1c">{n} restricted</b>', driveInfo0: 'Within 500 m: no restrictions in force',
+      driveFail: "Couldn't load restriction data (retrying automatically)", onRoad: '⚠ You are on a restricted road', until: 'until {t}',
+      left: 'ahead on the left', right: 'ahead on the right', ahead: 'ahead', waitLoc: 'Waiting for your location (check location permission)',
+      sayStart: "Drive mode on. I'll warn you when you approach a restricted road.",
+      sayAhead: 'In {m} metres, {side}: {name} is {label} now.', sayOn: 'Warning. {name} is {label} now.'
+    }
+  };
+  let lang = 'ja';
+  const t = (k, v) => String(T[lang][k] !== undefined ? T[lang][k] : T.ja[k]).replace(/\{(\w+)\}/g, (m, n) => (v && n in v) ? v[n] : m);
+  function applyLanguage() {
+    lang = settings.language === 'auto' ? ((navigator.language || 'en').toLowerCase().startsWith('ja') ? 'ja' : 'en') : settings.language;
+    document.documentElement.lang = lang;
+    document.title = T[lang].appName;
+    document.querySelectorAll('[data-t]').forEach(el => { el.textContent = t(el.dataset.t); });
+    document.querySelectorAll('[data-th]').forEach(el => { el.innerHTML = t(el.dataset.th); });
+    document.querySelectorAll('[data-tp]').forEach(el => { el.placeholder = t(el.dataset.tp); });
+    Logic.setLang(lang);
+  }
+  applyLanguage();
+  Logic.setRegions(settings.regions);
 
   // ---------- Map ----------
   const map = L_.map('map', { zoomControl: false }).setView([51.507, -0.1276], 12);
@@ -154,6 +243,7 @@
   let dest = null;        // {lat, lng, label}
   let lastResult = null;
   let heading = null, lastFix = null;   // direction of travel (degrees from north)
+  let hereAccuracy = null;
   const metres = (a, b) => Math.hypot((a[0] - b[0]) * 111200, (a[1] - b[1]) * 69300);
 
   function setStatus(msg, isErr) { const s = $('status'); s.textContent = msg || ''; s.className = isErr ? 'err' : ''; }
@@ -162,12 +252,12 @@
   // ---------- Location ----------
   if ('geolocation' in navigator) {
     navigator.geolocation.watchPosition(p => {
-      const prev = here;
       here = [p.coords.latitude, p.coords.longitude];
+      hereAccuracy = Math.round(p.coords.accuracy);
       if (p.coords.heading != null && !isNaN(p.coords.heading) && (p.coords.speed || 0) > 1) heading = p.coords.heading;
       else if (lastFix && metres(lastFix, here) > 8) heading = Logic.bearing(lastFix, here);
       if (!lastFix || metres(lastFix, here) > 8) lastFix = here;
-      $('here').textContent = `現在地（誤差 約${Math.round(p.coords.accuracy)}m）`;
+      $('here').textContent = t('hereAcc', { a: hereAccuracy });
       if (!hereMarker) {
         hereMarker = L_.circleMarker(here, { radius: 8, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 }).addTo(map);
         map.setView(here, 14);
@@ -175,31 +265,31 @@
       refreshButton();
       if (driving) checkDrive(false);
     }, err => {
-      $('here').textContent = '現在地を取得できません（位置情報の許可を確認してください）';
+      $('here').textContent = t('noLoc');
     }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 });
   } else {
-    $('here').textContent = 'この端末では位置情報が使えません';
+    $('here').textContent = t('noGeo');
   }
 
   // ---------- Destination ----------
   function setDest(lat, lng, label) {
     dest = { lat, lng, label };
     if (destMarker) destMarker.setLatLng([lat, lng]);
-    else destMarker = L_.circleMarker([lat, lng], { radius: 10, color: '#fff', weight: 3, fillColor: '#111827', fillOpacity: 1 }).bindTooltip('目的地').addTo(map);
-    $('destLabel').textContent = '目的地: ' + label;
+    else destMarker = L_.circleMarker([lat, lng], { radius: 10, color: '#fff', weight: 3, fillColor: '#111827', fillOpacity: 1 }).bindTooltip(t('destTip')).addTo(map);
+    $('destLabel').textContent = t('destIs', { d: label });
     $('results').innerHTML = '';
     refreshButton();
   }
-  map.on('click', e => setDest(e.latlng.lat, e.latlng.lng, `地図で指定した地点 (${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)})`));
+  map.on('click', e => { if (!driving) setDest(e.latlng.lat, e.latlng.lng, t('mapPoint', { lat: e.latlng.lat.toFixed(5), lng: e.latlng.lng.toFixed(5) })); });
 
   async function search() {
     const q = $('q').value.trim();
     if (!q) return;
-    setStatus('検索中…');
+    setStatus(t('searching'));
     try {
       const items = await Logic.geocode(q, here);
       const ul = $('results'); ul.innerHTML = '';
-      if (!items.length) { setStatus('見つかりませんでした'); return; }
+      if (!items.length) { setStatus(t('notFound')); return; }
       items.forEach(it => {
         const li = document.createElement('li');
         li.textContent = it.label;
@@ -213,21 +303,44 @@
   $('q').addEventListener('keydown', e => { if (e.key === 'Enter') search(); });
 
   // ---------- Settings ----------
+  async function fillRegions() {
+    const box = $('regionList');
+    box.textContent = t('regionsLoading');
+    const regions = await Logic.loadRegions();
+    box.innerHTML = '';
+    regions.forEach(r => {
+      const row = document.createElement('label');
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.value = r.id; cb.checked = settings.regions.includes(r.id);
+      const name = document.createElement('span'); name.textContent = (r.name && (r.name[lang] || r.name.en)) || r.id;
+      row.append(cb, name);
+      if (r.ways) { const n = document.createElement('small'); n.textContent = t('waysN', { n: r.ways }); row.append(n); }
+      box.appendChild(row);
+    });
+  }
   function openSettings() {
-    $('vehicle').value = settings.vehicle;
+    $('vehicle').value = settings.vehicle; $('language').value = settings.language;
+    fillRegions();
     $('dlg').showModal();
   }
   $('btnSettings').onclick = openSettings;
   $('btnClose').onclick = () => $('dlg').close();
   $('btnSave').onclick = () => {
-    settings.vehicle = $('vehicle').value;
-    store.set('vehicle', settings.vehicle);
-    $('dlg').close(); setStatus('設定を保存しました');
+    const chosen = [...document.querySelectorAll('#regionList input:checked')].map(i => i.value);
+    if (document.querySelector('#regionList input') && !chosen.length) { alertBox(t('needRegion')); return; }
+    settings.vehicle = $('vehicle').value; settings.language = $('language').value;
+    if (chosen.length) settings.regions = chosen;
+    store.set('vehicle', settings.vehicle); store.set('language', settings.language); store.set('regions', settings.regions.join(','));
+    Logic.setRegions(settings.regions);
+    applyLanguage();
+    if (hereAccuracy !== null) $('here').textContent = t('hereAcc', { a: hereAccuracy });
+    $('dlg').close(); setStatus(t('saved'));
+    if (driving) checkDrive(true);
   };
+  function alertBox(msg) { const n = $('dlg').querySelector('.note'); n.style.color = 'var(--bad)'; n.textContent = msg; setTimeout(() => { n.style.color = ''; n.textContent = t('regionsNote'); }, 4000); }
 
   // ---------- Routing ----------
-  function fmtMin(s) { return Math.round(s / 60) + '分'; }
-  function fmtKm(m) { return (m / 1000).toFixed(1) + 'km'; }
+  function fmtMin(s) { return t('min', { n: Math.round(s / 60) }); }
+  function fmtKm(m) { return (m / 1000).toFixed(1) + ' km'; }
   function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
   function drawRestrictions(list) {
@@ -235,7 +348,7 @@
     list.forEach(r => {
       const color = r.active ? '#b91c1c' : '#9aa5b1';
       const line = L_.polyline(r.line, { color, weight: r.active ? 6 : 4, opacity: .85 }).addTo(layers.restr);
-      line.bindPopup(`<b>${esc(r.name)}</b><br>${esc(r.summary)}<br><small>${r.active ? (r.uncertain ? '有効として扱っています（要確認）' : 'この時間帯は通行不可') : 'この時間帯は対象外'}</small><br><small><a href="https://www.openstreetmap.org/way/${r.id}" target="_blank" rel="noopener">OSM で見る / 修正する</a></small>`);
+      line.bindPopup(`<b>${esc(r.name)}</b><br>${esc(r.summary)}<br><small>${r.active ? (r.uncertain ? t('popUnc') : t('popOn')) : t('popOff')}</small><br><small><a href="https://www.openstreetmap.org/way/${r.id}" target="_blank" rel="noopener">${t('popOsm')}</a></small>`);
     });
   }
 
@@ -254,26 +367,25 @@
       layers.route.clearLayers();
       if (res.avoided.length) L_.polyline(res.baseRoute.coords, { color: '#b91c1c', weight: 3, dashArray: '6 8', opacity: .6 }).addTo(layers.route);
       const rl = L_.polyline(res.route.coords, { color: '#2563eb', weight: 6, opacity: .9 }).addTo(layers.route);
-      res.waypoints.forEach((w, i) => L_.circleMarker(w, { radius: 6, color: '#fff', weight: 2, fillColor: '#0b7a4b', fillOpacity: 1 }).bindTooltip('経由地' + (i + 1)).addTo(layers.route));
+      res.waypoints.forEach((w, i) => L_.circleMarker(w, { radius: 6, color: '#fff', weight: 2, fillColor: '#0b7a4b', fillOpacity: 1 }).bindTooltip(String(i + 1)).addTo(layers.route));
       map.fitBounds(rl.getBounds(), { padding: [20, 20] });
 
       const url = Logic.googleMapsUrl(here, [dest.lat, dest.lng], res.waypoints);
-      const near = res.restrictions.filter(r => r.active && r.nearRoute);
       const unc = res.avoided.filter(r => r.uncertain).length;
-      let html = `<div class="card"><h2>${res.avoided.length ? '規制を避けたルート' : 'このルートは時間帯規制に当たりません'}</h2>
-        <div class="stats"><div><b>${fmtMin(res.route.duration)}</b>所要（目安）</div><div><b>${fmtKm(res.route.distance)}</b>距離</div><div><b>${res.avoided.length}</b>回避した規制</div></div>`;
-      if (res.avoided.length) html += `<div class="note" style="margin-top:8px">最短ルートとの差: +${fmtMin(Math.max(0, res.route.duration - res.baseRoute.duration))}（赤い点線が規制を通る最短ルート）${unc ? `<br>うち ${unc} 件は学校休暇中なら解除の可能性あり（要確認）` : ''}</div>`;
+      let html = `<div class="card"><h2>${res.avoided.length ? t('avoidTitle') : t('clearTitle')}</h2>
+        <div class="stats"><div><b>${fmtMin(res.route.duration)}</b>${t('estTime')}</div><div><b>${fmtKm(res.route.distance)}</b>${t('dist')}</div><div><b>${res.avoided.length}</b>${t('avoidedN')}</div></div>`;
+      if (res.avoided.length) html += `<div class="note" style="margin-top:8px">${t('diff', { m: fmtMin(Math.max(0, res.route.duration - res.baseRoute.duration)) })}${unc ? '<br>' + t('unc', { n: unc }) : ''}</div>`;
       const nearEnd = res.stillHit.filter(r => [here, [dest.lat, dest.lng]].some(p => Math.hypot((r.mid[0] - p[0]) * 111000, (r.mid[1] - p[1]) * 69000) < 300)).length;
-      if (res.stillHit.length) html += `<div class="note" style="color:var(--bad)">⚠ 回避できなかった規制が ${res.stillHit.length} 件あります${nearEnd ? `（うち ${nearEnd} 件は出発地・目的地のすぐ近くで、そこを通らないと着けない可能性があります）` : ''}。地図の赤い区間を確認し、標識に従ってください。</div>`;
-      html += `<a class="primary go" href="${esc(url)}" target="_blank" rel="noopener">Google マップで案内開始</a>`;
-      if (res.waypoints.length) html += `<div class="note">回避のため経由地を ${res.waypoints.length} か所入れています。Google マップで経由地を消さないでください。</div>`;
+      if (res.stillHit.length) html += `<div class="note" style="color:var(--bad)">${t('stillHit', { n: res.stillHit.length, near: nearEnd ? t('nearEnd', { n: nearEnd }) : '' })}</div>`;
+      html += `<a class="primary go" href="${esc(url)}" target="_blank" rel="noopener">${t('gmaps')}</a>`;
+      if (res.waypoints.length) html += `<div class="note">${t('wpNote', { n: res.waypoints.length })}</div>`;
       if (res.avoided.length) {
-        html += '<ul class="rlist">' + res.avoided.map(r => `<li><span class="dot" style="background:#b91c1c"></span>${esc(r.name)} — ${esc(r.summary)}${r.uncertain ? '（要確認）' : ''}</li>`).join('') + '</ul>';
+        html += '<ul class="rlist">' + res.avoided.map(r => `<li><span class="dot" style="background:#b91c1c"></span>${esc(r.name)} — ${esc(r.summary)}${r.uncertain ? t('check') : ''}</li>`).join('') + '</ul>';
       }
-      html += `<button id="btnReroute" class="secondary" type="button" style="width:100%;margin-top:10px">現在地から再計算</button></div>`;
+      html += `<button id="btnReroute" class="secondary" type="button" style="width:100%;margin-top:10px">${t('reroute')}</button></div>`;
       $('out').innerHTML = html;
       $('btnReroute').onclick = run;
-      setStatus(`時間帯規制 ${res.restrictions.length} 件を確認（うち有効 ${res.restrictions.filter(r => r.active).length} 件）／規制データ: ${res.dataDate ? res.dataDate.slice(0, 10) + ' 更新' : 'その場で取得'}`);
+      setStatus(t('statusDone', { n: res.restrictions.length, a: res.restrictions.filter(r => r.active).length, d: res.dataDate ? t('dataDate', { d: res.dataDate.slice(0, 10) }) : t('dataLive') }));
     } catch (e) {
       console.error(e);
       setStatus(e.message || String(e), true);
@@ -285,9 +397,14 @@
   const driveLayer = L_.layerGroup().addTo(map);
   let driving = false, followMe = true, wakeLock = null, checking = false, driveTimer = null, lastCheck = { t: 0, p: null };
   const alerted = new Map();
-  const hhmm = d => d.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit', hour12: false });
+  const hhmm = d => d.toLocaleTimeString(lang === 'ja' ? 'ja-JP' : 'en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });
   function speak(text) {
-    try { if (!('speechSynthesis' in window)) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'ja-JP'; u.rate = 1.05; speechSynthesis.speak(u); } catch (e) {}
+    try {
+      if (!('speechSynthesis' in window)) return;
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text); u.lang = lang === 'ja' ? 'ja-JP' : 'en-GB'; u.rate = 1.05;
+      speechSynthesis.speak(u);
+    } catch (e) {}
   }
   async function keepAwake() {
     try { if (driving && 'wakeLock' in navigator && document.visibilityState === 'visible') wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
@@ -297,8 +414,8 @@
     const a = $('alert'); a.innerHTML = html; a.className = 'show ' + (cls || '');
     clearTimeout(showAlert.t); showAlert.t = setTimeout(() => { a.className = ''; }, 15000);
   }
-  const sideWord = rel => rel < -20 ? '左前方' : rel > 20 ? '右前方' : '前方';
-  const untilText = r => r.changeAt ? `${hhmm(r.changeAt)}まで` : '';
+  const sideWord = rel => rel < -20 ? t('left') : rel > 20 ? t('right') : t('ahead');
+  const untilText = r => r.changeAt ? t('until', { t: hhmm(r.changeAt) }) : '';
   async function checkDrive(force) {
     if (!driving || !here || checking) return;
     const now = Date.now();
@@ -309,9 +426,9 @@
       lastCheck = { t: now, p: here };
       driveLayer.clearLayers();
       list.slice().reverse().forEach(r => L_.polyline(r.line, { color: r.active ? '#dc2626' : '#9aa5b1', weight: r.active ? 8 : 5, opacity: r.active ? .9 : .7 })
-        .bindPopup(`<b>${esc(r.name)}</b><br>${esc(r.active ? r.label + '（規制中）' : '時間外')}<br><small>${esc(r.summary)}</small>`).addTo(driveLayer));
+        .bindPopup(`<b>${esc(r.name)}</b><br>${esc(r.active ? r.label + ' (' + t('inForce') + ')' : t('notInForce'))}<br><small>${esc(r.summary)}</small>`).addTo(driveLayer));
       const act = list.filter(r => r.active);
-      $('driveInfo').innerHTML = act.length ? `周辺500m: <b style="color:#b91c1c">規制中 ${act.length} 区間</b>` : '周辺500m: 規制中の道はありません';
+      $('driveInfo').innerHTML = act.length ? t('driveInfoN', { n: act.length }) : t('driveInfo0');
       const fire = (key, html, voice, cls) => {
         const last = alerted.get(key); if (last && now - last < 5 * 60000) return;
         alerted.set(key, now); showAlert(html, cls); speak(voice);
@@ -319,30 +436,31 @@
       };
       const on = act.find(r => r.dist < 12);
       if (on) {
-        fire('on:' + on.name, `⚠ 規制区間を走行中<br>${esc(on.name)}<small>${esc(on.label)} ${untilText(on)}</small>`, `注意。${on.name}は、ただいま${on.label}です。`, 'danger');
+        fire('on:' + on.name, `${t('onRoad')}<br>${esc(on.name)}<small>${esc(on.label)} ${untilText(on)}</small>`, t('sayOn', { name: on.name, label: on.label }), 'danger');
       } else if (heading !== null) {
         const ahead = act.filter(r => r.dist < 180)
           .map(r => ({ r, rel: ((Logic.bearing(here, r.nearest) - heading + 540) % 360) - 180 }))
           .filter(x => Math.abs(x.rel) < 40).sort((a, b) => a.r.dist - b.r.dist)[0];
         if (ahead) {
           const m = Math.max(10, Math.round(ahead.r.dist / 10) * 10), side = sideWord(ahead.rel);
-          fire('ahead:' + ahead.r.name, `${side} ${m}m<br>${esc(ahead.r.name)}<small>${esc(ahead.r.label)} ${untilText(ahead.r)}</small>`,
-            `${m}メートル先、${side}の${ahead.r.name}は、ただいま${ahead.r.label}です。`);
+          fire('ahead:' + ahead.r.name, `${esc(side)} ${m} m<br>${esc(ahead.r.name)}<small>${esc(ahead.r.label)} ${untilText(ahead.r)}</small>`,
+            t('sayAhead', { m, side, name: ahead.r.name, label: ahead.r.label }));
         }
       }
       if (followMe) map.setView(here, Math.max(map.getZoom(), 16), { animate: true });
     } catch (e) {
-      $('driveInfo').textContent = '規制データを取得できませんでした（自動で再試行します）';
+      $('driveInfo').textContent = t('driveFail');
     } finally { checking = false; }
   }
   map.on('dragstart', () => { if (driving) followMe = false; });
   $('btnFollow').onclick = () => { followMe = true; if (here) map.setView(here, 17); };
   $('btnDrive').onclick = () => {
-    if (!here) { setStatus('現在地を取得できるまでお待ちください（位置情報の許可も確認してください）', true); return; }
+    if (!here) { setStatus(t('waitLoc'), true); return; }
     driving = true; followMe = true; alerted.clear(); lastCheck = { t: 0, p: null };
     document.body.classList.add('driving');
+    $('driveInfo').textContent = '';
     setTimeout(() => { map.invalidateSize(); map.setView(here, 17); }, 50);
-    speak('走行モードを開始しました。規制中の道に近づくとお知らせします。');
+    speak(t('sayStart'));
     keepAwake();
     clearInterval(driveTimer); driveTimer = setInterval(() => checkDrive(true), 30000);
     checkDrive(true);

@@ -89,15 +89,12 @@
     ・スクールストリートの「学校休暇中は解除」は判定できないため、休暇中も有効として扱います（その場合は「要確認」と表示）。<br>
     ・道を外れると Google マップがルートを引き直し、規制エリアを通ることがあります。停車中にこの画面で「再計算」してください。<br>
     ・運転中にスマホを手に持って操作しないでください。<br>
-    ・地図データ © OpenStreetMap contributors／ルート計算 © openrouteservice.org
+    ・地図データ © OpenStreetMap contributors／ルート計算 Valhalla（FOSSGIS）／住所検索 Photon・postcodes.io
   </p>
 </main>
 
 <dialog id="dlg">
   <h2>設定</h2>
-  <label for="orsKey">openrouteservice の API キー</label>
-  <input id="orsKey" type="text" autocomplete="off" spellcheck="false" placeholder="ここに貼り付け">
-  <div class="note" style="margin-top:6px">無料で取得できます： <a href="https://openrouteservice.org/dev/#/signup" target="_blank" rel="noopener">openrouteservice.org で登録</a> → Dashboard → Token を作成。キーはこの端末の中だけに保存されます。</div>
   <label for="vehicle">車の種類</label>
   <select id="vehicle">
     <option value="car">自家用車・PHV（ミニキャブ／Uber 等）</option>
@@ -122,7 +119,7 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
   };
-  const settings = { orsKey: store.get('orsKey', ''), vehicle: store.get('vehicle', 'car') };
+  const settings = { vehicle: store.get('vehicle', 'car') };
 
   // ---------- Map ----------
   const map = L_.map('map', { zoomControl: false }).setView([51.507, -0.1276], 12);
@@ -172,10 +169,9 @@
   async function search() {
     const q = $('q').value.trim();
     if (!q) return;
-    if (!settings.orsKey) { openSettings(); setStatus('先に設定で API キーを入力してください', true); return; }
     setStatus('検索中…');
     try {
-      const items = await Logic.geocode(settings.orsKey, q, here);
+      const items = await Logic.geocode(q, here);
       const ul = $('results'); ul.innerHTML = '';
       if (!items.length) { setStatus('見つかりませんでした'); return; }
       items.forEach(it => {
@@ -192,17 +188,16 @@
 
   // ---------- Settings ----------
   function openSettings() {
-    $('orsKey').value = settings.orsKey; $('vehicle').value = settings.vehicle;
+    $('vehicle').value = settings.vehicle;
     $('dlg').showModal();
   }
   $('btnSettings').onclick = openSettings;
   $('btnClose').onclick = () => $('dlg').close();
   $('btnSave').onclick = () => {
-    settings.orsKey = $('orsKey').value.trim(); settings.vehicle = $('vehicle').value;
-    store.set('orsKey', settings.orsKey); store.set('vehicle', settings.vehicle);
+    settings.vehicle = $('vehicle').value;
+    store.set('vehicle', settings.vehicle);
     $('dlg').close(); setStatus('設定を保存しました');
   };
-  if (!settings.orsKey) setTimeout(openSettings, 400);
 
   // ---------- Routing ----------
   function fmtMin(s) { return Math.round(s / 60) + '分'; }
@@ -219,13 +214,12 @@
   }
 
   async function run() {
-    if (!settings.orsKey) { openSettings(); return; }
     $('btnRoute').disabled = true; $('out').innerHTML = '';
     const departVal = $('depart').value;
     const depart = departVal ? new Date(departVal) : new Date();
     try {
       const res = await Logic.planRoute({
-        key: settings.orsKey, vehicle: settings.vehicle,
+        vehicle: settings.vehicle,
         from: here, to: [dest.lat, dest.lng], depart,
         onProgress: msg => setStatus(msg)
       });

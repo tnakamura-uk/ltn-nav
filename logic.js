@@ -1,8 +1,7 @@
 // London 規制回避ナビ — routing & restriction logic (no UI).
 (function (root) {
   'use strict';
-  const ORS = 'https://api.openrouteservice.org';
-  const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+  const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
   const NOMINATIM_CTX = { lat: 51.5, lon: -0.12, address: { country_code: 'gb', state: 'England' } };
   const RESTRICTIVE = new Set(['no', 'private', 'destination', 'delivery', 'customers', 'permit', 'permissive_no']);
   const ALLOWING = new Set(['yes', 'designated', 'permissive']);
@@ -48,9 +47,9 @@
     }
     return line[0];
   }
-  function square(c, halfM) {
+  function square(c, halfM) { // one closed ring of [lon, lat] (Valhalla exclude_polygons format)
     const dy = halfM / KY, dx = halfM / KX, lat = c[0], lng = c[1];
-    return [[[lng - dx, lat - dy], [lng + dx, lat - dy], [lng + dx, lat + dy], [lng - dx, lat + dy], [lng - dx, lat - dy]]];
+    return [[lng - dx, lat - dy], [lng + dx, lat - dy], [lng + dx, lat + dy], [lng - dx, lat + dy], [lng - dx, lat - dy]];
   }
   function bounds(line, padDeg) {
     let s = 90, w = 180, n = -90, e = -180;
@@ -130,46 +129,77 @@
     return [...new Set(parts)].join(' / ') || '時間帯規制';
   }
 
-  // ---------- network ----------
-  async function orsFetch(key, path, body) {
-    const res = await fetch(ORS + path, {
-      method: body ? 'POST' : 'GET',
-      headers: Object.assign({ Authorization: key, Accept: 'application/json, application/geo+json' }, body ? { 'Content-Type': 'application/json' } : {}),
-      body: body ? JSON.stringify(body) : undefined
-    });
-    const j = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const msg = (j.error && (j.error.message || j.error)) || j.message || res.statusText;
-      if (res.status === 401 || res.status === 403) throw new Error('API キーが正しくありません（設定を確認してください）');
-      if (res.status === 429) throw new Error('openrouteservice の利用上限に達しました。しばらく待ってから再試行してください');
-      throw new Error('ルート計算エラー: ' + msg);
+  // ---------- network (no API keys needed) ----------
+  // Routing: Valhalla demo server run by FOSSGIS (fair use, max 1 request/second).
+  // Search: postcodes.io for UK postcodes, Photon (komoot) for everything else.
+  const VALHALLA = 'https://valhalla1.openstreetmap.de/route';
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  let lastRouteAt = 0;
+  function decodePolyline6(str) {
+    const out = []; let i = 0, lat = 0, lng = 0;
+    while (i < str.length) {
+      for (const which of [0, 1]) {
+        let shift = 0, result = 0, b;
+        do { b = str.charCodeAt(i++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+        const d = (result & 1) ? ~(result >> 1) : (result >> 1);
+        if (which === 0) lat += d; else lng += d;
+      }
+      out.push([lat / 1e6, lng / 1e6]);
     }
-    return j;
+    return out;
   }
-  async function geocode(key, text, near) {
-    const p = new URLSearchParams({ api_key: key, text, 'boundary.country': 'GB', size: '6' });
-    if (near) { p.set('focus.point.lat', near[0]); p.set('focus.point.lon', near[1]); }
-    const res = await fetch(ORS + '/geocode/search?' + p);
-    if (!res.ok) throw new Error('検索に失敗しました（API キーを確認してください）');
+  const UK_POSTCODE = /^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i;
+  async function geocode(text, near) {
+    const q = text.trim();
+    if (UK_POSTCODE.test(q)) {
+      const res = await fetch('https://api.postcodes.io/postcodes/' + encodeURIComponent(q));
+      if (res.ok) {
+        const j = await res.json();
+        if (j.result) return [{ label: j.result.postcode + '（' + (j.result.admin_district || '') + '）', lat: j.result.latitude, lng: j.result.longitude }];
+      }
+    }
+    const p = new URLSearchParams({ q, limit: '6', lang: 'en', bbox: '-0.56,51.26,0.33,51.72' });
+    if (near) { p.set('lat', near[0]); p.set('lon', near[1]); }
+    const res = await fetch('https://photon.komoot.io/api/?' + p);
+    if (!res.ok) throw new Error('検索に失敗しました。少し待ってからもう一度お試しください');
     const j = await res.json();
-    return (j.features || []).map(f => ({ label: f.properties.label, lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] }));
+    return (j.features || []).map(f => {
+      const pr = f.properties || {};
+      const street = [pr.housenumber, pr.street].filter(Boolean).join(' ');
+      const label = [pr.name, street, pr.postcode, pr.district || pr.city].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(', ');
+      return { label: label || q, lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] };
+    });
   }
-  async function route(key, from, to, avoidSquares, vehicle) {
-    const body = { coordinates: [[from[1], from[0]], [to[1], to[0]]], instructions: false, preference: 'recommended' };
-    if (avoidSquares && avoidSquares.length) body.options = { avoid_polygons: { type: 'MultiPolygon', coordinates: avoidSquares } };
-    const j = await orsFetch(key, '/v2/directions/driving-car/geojson', body);
-    const f = j.features && j.features[0];
-    if (!f) throw new Error('ルートが見つかりませんでした');
-    return { coords: f.geometry.coordinates.map(c => [c[1], c[0]]), distance: f.properties.summary.distance || 0, duration: f.properties.summary.duration || 0 };
+  async function route(from, to, avoidRings) {
+    const wait = 1100 - (Date.now() - lastRouteAt);
+    if (wait > 0) await sleep(wait);
+    lastRouteAt = Date.now();
+    const body = {
+      locations: [{ lat: from[0], lon: from[1] }, { lat: to[0], lon: to[1] }],
+      costing: 'auto', units: 'kilometers', directions_options: { units: 'kilometers' }, directions_type: 'none'
+    };
+    if (avoidRings && avoidRings.length) body.exclude_polygons = avoidRings;
+    let res;
+    try {
+      res = await fetch(VALHALLA, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    } catch (e) { throw new Error('ルート計算サーバーに接続できませんでした。電波の良い場所でもう一度お試しください'); }
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok || !j.trip) {
+      if (res.status === 429) throw new Error('ルート計算サーバーが混み合っています。数秒待ってからもう一度お試しください');
+      throw new Error('ルートが見つかりませんでした' + (j.error ? '（' + j.error + '）' : ''));
+    }
+    const coords = [];
+    j.trip.legs.forEach(l => decodePolyline6(l.shape).forEach(p => coords.push(p)));
+    return { coords, distance: (j.trip.summary.length || 0) * 1000, duration: j.trip.summary.time || 0 };
   }
   async function overpass(b) {
-    const q = `[out:json][timeout:60];way["highway"][~"^(access|vehicle|motor_vehicle|motorcar|goods|taxi)(:forward|:backward)?:conditional$"~"."](${b.s},${b.w},${b.n},${b.e});out tags geom;`;
+    const q = `[out:json][timeout:25];way["highway"][~"^(access|vehicle|motor_vehicle|motorcar|goods|taxi)(:forward|:backward)?:conditional$"~"."](${b.s},${b.w},${b.n},${b.e});out tags geom;`;
     let lastErr;
     for (const url of OVERPASS) {
       try {
         const res = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
         if (!res.ok) throw new Error('HTTP ' + res.status);
-        const j = await res.json();
+        const j = JSON.parse(await res.text()); // some mirrors answer errors as HTML with status 200
         return (j.elements || []).filter(e => e.geometry && e.geometry.length > 1).map(e => ({
           id: e.id, tags: e.tags || {}, line: e.geometry.map(g => [g.lat, g.lon]),
           name: (e.tags && (e.tags.name || e.tags.ref)) || '名称のない道路'
@@ -202,10 +232,10 @@
   }
 
   // ---------- main ----------
-  async function planRoute({ key, vehicle, from, to, depart, onProgress }) {
+  async function planRoute({ vehicle, from, to, depart, onProgress }) {
     const say = onProgress || (() => {});
     say('最短ルートを計算中…');
-    const baseRoute = await route(key, from, to, null, vehicle);
+    const baseRoute = await route(from, to, null);
     const winFrom = depart, winTo = new Date(depart.getTime() + baseRoute.duration * 1000 * 1.5 + WINDOW_PAD_MS);
 
     let fetched = bounds(baseRoute.coords, 0.012);
@@ -228,7 +258,7 @@
       // also pre-emptively avoid active restrictions near the current route
       all().filter(x => x.active && !avoid.has(x.id) && distToLine(x.mid, cur.coords) < 1500).slice(0, 200).forEach(x => avoid.set(x.id, 7));
       say(`規制 ${avoid.size} か所を避けて再計算中…（${iter + 1}回目）`);
-      cur = await route(key, from, to, [...avoid].map(([id, h]) => square(seen.get(id).mid, h)), vehicle);
+      cur = await route(from, to, [...avoid].map(([id, h]) => square(seen.get(id).mid, h)));
       const nb = bounds(cur.coords, 0.006);
       if (!inside(fetched, nb)) {
         fetched = { s: Math.min(fetched.s, nb.s), w: Math.min(fetched.w, nb.w), n: Math.max(fetched.n, nb.n), e: Math.max(fetched.e, nb.e) };
@@ -247,7 +277,7 @@
     };
   }
 
-  const api = { planRoute, geocode, googleMapsUrl, assess, parseConditional, evalCondition, divergenceWaypoints, distToLine, midpoint, summarise };
+  const api = { planRoute, geocode, decodePolyline6, googleMapsUrl, assess, parseConditional, evalCondition, divergenceWaypoints, distToLine, midpoint, summarise };
   root.Logic = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

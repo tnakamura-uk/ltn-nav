@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f3b57">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>London 規制回避ナビ</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  :root { --ink:#1b2430; --muted:#5d6b7a; --line:#d9dfe6; --bg:#f4f6f8; --accent:#1f3b57; --go:#0b7a4b; --warn:#b45309; --bad:#b91c1c; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif; color:var(--ink); background:var(--bg); }
+  body { display:flex; flex-direction:column; }
+  header { display:flex; align-items:center; justify-content:space-between; padding:calc(env(safe-area-inset-top) + 8px) 14px 8px; background:var(--accent); color:#fff; }
+  header h1 { font-size:16px; margin:0; font-weight:600; }
+  header button { background:none; border:1px solid rgba(255,255,255,.5); color:#fff; border-radius:8px; padding:6px 10px; font-size:14px; }
+  #map { height:45vh; min-height:240px; }
+  main { flex:1; overflow:auto; padding:12px 14px calc(env(safe-area-inset-bottom) + 16px); }
+  label { display:block; font-size:12px; color:var(--muted); margin:10px 0 4px; }
+  input, select { width:100%; font-size:16px; padding:10px; border:1px solid var(--line); border-radius:10px; background:#fff; }
+  .row { display:flex; gap:8px; }
+  .row > * { flex:1; }
+  .row > .shrink { flex:0 0 auto; }
+  button.primary, a.primary { display:block; width:100%; text-align:center; text-decoration:none; font-size:17px; font-weight:600; padding:14px; border:none; border-radius:12px; background:var(--accent); color:#fff; margin-top:12px; }
+  a.go { background:var(--go); }
+  button.secondary { font-size:15px; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:#fff; }
+  button:disabled { opacity:.5; }
+  .pill { display:inline-block; font-size:12px; padding:2px 8px; border-radius:99px; background:#e8edf2; color:var(--muted); }
+  #here { font-size:14px; padding:10px; background:#fff; border:1px solid var(--line); border-radius:10px; }
+  #results { list-style:none; margin:6px 0 0; padding:0; background:#fff; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  #results:empty { display:none; }
+  #results li { padding:10px; border-top:1px solid var(--line); font-size:14px; }
+  #results li:first-child { border-top:none; }
+  #status { font-size:13px; color:var(--muted); margin-top:10px; min-height:1em; }
+  #status.err { color:var(--bad); }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px; margin-top:12px; }
+  .card h2 { font-size:15px; margin:0 0 6px; }
+  .stats { display:flex; gap:16px; font-size:14px; }
+  .stats b { font-size:20px; display:block; }
+  .rlist { list-style:none; padding:0; margin:8px 0 0; font-size:13px; }
+  .rlist li { padding:6px 0; border-top:1px solid var(--line); }
+  .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px; vertical-align:middle; }
+  .note { font-size:12px; color:var(--muted); line-height:1.5; margin-top:14px; }
+  dialog { border:none; border-radius:14px; width:min(92vw,420px); padding:16px; }
+  dialog::backdrop { background:rgba(0,0,0,.4); }
+  dialog h2 { font-size:17px; margin:0 0 4px; }
+  dialog a { color:var(--accent); }
+  .legend { display:flex; gap:12px; flex-wrap:wrap; font-size:12px; color:var(--muted); margin-top:8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>London 規制回避ナビ <span class="pill" style="background:rgba(255,255,255,.15);color:#fff">試作版</span></h1>
+  <button id="btnSettings" type="button">設定</button>
+</header>
+<div id="map"></div>
+<main>
+  <label>出発地</label>
+  <div id="here">現在地を取得中…</div>
+
+  <label for="q">目的地（住所・郵便番号・施設名。地図をタップしても指定できます）</label>
+  <div class="row">
+    <input id="q" type="search" placeholder="例: SE1 7PB / Brixton station" autocomplete="off" enterkeyhint="search">
+    <button id="btnSearch" class="secondary shrink" type="button">検索</button>
+  </div>
+  <ul id="results"></ul>
+  <div id="destLabel" class="note" style="margin-top:6px"></div>
+
+  <label for="depart">出発時刻（空欄なら今すぐ）</label>
+  <input id="depart" type="datetime-local">
+
+  <button id="btnRoute" class="primary" type="button" disabled>規制を避けたルートを計算</button>
+  <div id="status"></div>
+
+  <div id="out"></div>
+
+  <div class="legend">
+    <span><span class="dot" style="background:#b91c1c"></span>時間帯の規制（有効中）</span>
+    <span><span class="dot" style="background:#9aa5b1"></span>時間帯の規制（時間外）</span>
+    <span><span class="dot" style="background:#2563eb"></span>計算したルート</span>
+  </div>
+
+  <p class="note">
+    ・規制データは OpenStreetMap に登録された時間帯付きの通行規制から取得しています。登録漏れ・古い情報がありえます。<b>必ず現地の標識に従ってください。</b><br>
+    ・スクールストリートの「学校休暇中は解除」は判定できないため、休暇中も有効として扱います（その場合は「要確認」と表示）。<br>
+    ・道を外れると Google マップがルートを引き直し、規制エリアを通ることがあります。停車中にこの画面で「再計算」してください。<br>
+    ・運転中にスマホを手に持って操作しないでください。<br>
+    ・地図データ © OpenStreetMap contributors／ルート計算 © openrouteservice.org
+  </p>
+</main>
+
+<dialog id="dlg">
+  <h2>設定</h2>
+  <label for="orsKey">openrouteservice の API キー</label>
+  <input id="orsKey" type="text" autocomplete="off" spellcheck="false" placeholder="ここに貼り付け">
+  <div class="note" style="margin-top:6px">無料で取得できます： <a href="https://openrouteservice.org/dev/#/signup" target="_blank" rel="noopener">openrouteservice.org で登録</a> → Dashboard → Token を作成。キーはこの端末の中だけに保存されます。</div>
+  <label for="vehicle">車の種類</label>
+  <select id="vehicle">
+    <option value="car">自家用車・PHV（ミニキャブ／Uber 等）</option>
+    <option value="taxi">ブラックキャブ（ライセンス・タクシー）</option>
+    <option value="goods">バン・配送車</option>
+  </select>
+  <div class="row" style="margin-top:16px">
+    <button id="btnClose" class="secondary" type="button">閉じる</button>
+    <button id="btnSave" class="primary" type="button" style="margin-top:0">保存</button>
+  </div>
+</dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/suncalc@1.9.0/suncalc.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/opening_hours@3.16.0/build/opening_hours.js"></script>
+<script src="logic.js"></script>
+<script>
+(() => {
+  const L_ = window.L;
+  const $ = id => document.getElementById(id);
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  };
+  const settings = { orsKey: store.get('orsKey', ''), vehicle: store.get('vehicle', 'car') };
+
+  // ---------- Map ----------
+  const map = L_.map('map', { zoomControl: false }).setView([51.507, -0.1276], 12);
+  L_.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '© OpenStreetMap contributors'
+  }).addTo(map);
+  L_.control.zoom({ position: 'topright' }).addTo(map);
+  const layers = { restr: L_.layerGroup().addTo(map), route: L_.layerGroup().addTo(map) };
+  let hereMarker = null, destMarker = null;
+
+  // ---------- State ----------
+  let here = null;        // [lat, lng]
+  let dest = null;        // {lat, lng, label}
+  let lastResult = null;
+
+  function setStatus(msg, isErr) { const s = $('status'); s.textContent = msg || ''; s.className = isErr ? 'err' : ''; }
+  function refreshButton() { $('btnRoute').disabled = !(here && dest); }
+
+  // ---------- Location ----------
+  if ('geolocation' in navigator) {
+    navigator.geolocation.watchPosition(p => {
+      here = [p.coords.latitude, p.coords.longitude];
+      $('here').textContent = `現在地（誤差 約${Math.round(p.coords.accuracy)}m）`;
+      if (!hereMarker) {
+        hereMarker = L_.circleMarker(here, { radius: 8, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 }).addTo(map);
+        map.setView(here, 14);
+      } else hereMarker.setLatLng(here);
+      refreshButton();
+    }, err => {
+      $('here').textContent = '現在地を取得できません（位置情報の許可を確認してください）';
+    }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 });
+  } else {
+    $('here').textContent = 'この端末では位置情報が使えません';
+  }
+
+  // ---------- Destination ----------
+  function setDest(lat, lng, label) {
+    dest = { lat, lng, label };
+    if (destMarker) destMarker.setLatLng([lat, lng]);
+    else destMarker = L_.circleMarker([lat, lng], { radius: 10, color: '#fff', weight: 3, fillColor: '#111827', fillOpacity: 1 }).bindTooltip('目的地').addTo(map);
+    $('destLabel').textContent = '目的地: ' + label;
+    $('results').innerHTML = '';
+    refreshButton();
+  }
+  map.on('click', e => setDest(e.latlng.lat, e.latlng.lng, `地図で指定した地点 (${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)})`));
+
+  async function search() {
+    const q = $('q').value.trim();
+    if (!q) return;
+    if (!settings.orsKey) { openSettings(); setStatus('先に設定で API キーを入力してください', true); return; }
+    setStatus('検索中…');
+    try {
+      const items = await Logic.geocode(settings.orsKey, q, here);
+      const ul = $('results'); ul.innerHTML = '';
+      if (!items.length) { setStatus('見つかりませんでした'); return; }
+      items.forEach(it => {
+        const li = document.createElement('li');
+        li.textContent = it.label;
+        li.onclick = () => { setDest(it.lat, it.lng, it.label); map.setView([it.lat, it.lng], 14); };
+        ul.appendChild(li);
+      });
+      setStatus('');
+    } catch (e) { setStatus(e.message, true); }
+  }
+  $('btnSearch').onclick = search;
+  $('q').addEventListener('keydown', e => { if (e.key === 'Enter') search(); });
+
+  // ---------- Settings ----------
+  function openSettings() {
+    $('orsKey').value = settings.orsKey; $('vehicle').value = settings.vehicle;
+    $('dlg').showModal();
+  }
+  $('btnSettings').onclick = openSettings;
+  $('btnClose').onclick = () => $('dlg').close();
+  $('btnSave').onclick = () => {
+    settings.orsKey = $('orsKey').value.trim(); settings.vehicle = $('vehicle').value;
+    store.set('orsKey', settings.orsKey); store.set('vehicle', settings.vehicle);
+    $('dlg').close(); setStatus('設定を保存しました');
+  };
+  if (!settings.orsKey) setTimeout(openSettings, 400);
+
+  // ---------- Routing ----------
+  function fmtMin(s) { return Math.round(s / 60) + '分'; }
+  function fmtKm(m) { return (m / 1000).toFixed(1) + 'km'; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+  function drawRestrictions(list) {
+    layers.restr.clearLayers();
+    list.forEach(r => {
+      const color = r.active ? '#b91c1c' : '#9aa5b1';
+      const line = L_.polyline(r.line, { color, weight: r.active ? 6 : 4, opacity: .85 }).addTo(layers.restr);
+      line.bindPopup(`<b>${esc(r.name)}</b><br>${esc(r.summary)}<br><small>${r.active ? (r.uncertain ? '有効として扱っています（要確認）' : 'この時間帯は通行不可') : 'この時間帯は対象外'}</small><br><small><a href="https://www.openstreetmap.org/way/${r.id}" target="_blank" rel="noopener">OSM で見る / 修正する</a></small>`);
+    });
+  }
+
+  async function run() {
+    if (!settings.orsKey) { openSettings(); return; }
+    $('btnRoute').disabled = true; $('out').innerHTML = '';
+    const departVal = $('depart').value;
+    const depart = departVal ? new Date(departVal) : new Date();
+    try {
+      const res = await Logic.planRoute({
+        key: settings.orsKey, vehicle: settings.vehicle,
+        from: here, to: [dest.lat, dest.lng], depart,
+        onProgress: msg => setStatus(msg)
+      });
+      lastResult = res;
+      drawRestrictions(res.restrictions);
+      layers.route.clearLayers();
+      if (res.avoided.length) L_.polyline(res.baseRoute.coords, { color: '#b91c1c', weight: 3, dashArray: '6 8', opacity: .6 }).addTo(layers.route);
+      const rl = L_.polyline(res.route.coords, { color: '#2563eb', weight: 6, opacity: .9 }).addTo(layers.route);
+      res.waypoints.forEach((w, i) => L_.circleMarker(w, { radius: 6, color: '#fff', weight: 2, fillColor: '#0b7a4b', fillOpacity: 1 }).bindTooltip('経由地' + (i + 1)).addTo(layers.route));
+      map.fitBounds(rl.getBounds(), { padding: [20, 20] });
+
+      const url = Logic.googleMapsUrl(here, [dest.lat, dest.lng], res.waypoints);
+      const near = res.restrictions.filter(r => r.active && r.nearRoute);
+      const unc = res.avoided.filter(r => r.uncertain).length;
+      let html = `<div class="card"><h2>${res.avoided.length ? '規制を避けたルート' : 'このルートは時間帯規制に当たりません'}</h2>
+        <div class="stats"><div><b>${fmtMin(res.route.duration)}</b>所要（目安）</div><div><b>${fmtKm(res.route.distance)}</b>距離</div><div><b>${res.avoided.length}</b>回避した規制</div></div>`;
+      if (res.avoided.length) html += `<div class="note" style="margin-top:8px">最短ルートとの差: +${fmtMin(Math.max(0, res.route.duration - res.baseRoute.duration))}（赤い点線が規制を通る最短ルート）${unc ? `<br>うち ${unc} 件は学校休暇中なら解除の可能性あり（要確認）` : ''}</div>`;
+      if (res.stillHit.length) html += `<div class="note" style="color:var(--bad)">⚠ 回避できなかった規制が ${res.stillHit.length} 件あります。地図の赤い区間を確認してください。</div>`;
+      html += `<a class="primary go" href="${esc(url)}" target="_blank" rel="noopener">Google マップで案内開始</a>`;
+      if (res.waypoints.length) html += `<div class="note">回避のため経由地を ${res.waypoints.length} か所入れています。Google マップで経由地を消さないでください。</div>`;
+      if (res.avoided.length) {
+        html += '<ul class="rlist">' + res.avoided.map(r => `<li><span class="dot" style="background:#b91c1c"></span>${esc(r.name)} — ${esc(r.summary)}${r.uncertain ? '（要確認）' : ''}</li>`).join('') + '</ul>';
+      }
+      html += `<button id="btnReroute" class="secondary" type="button" style="width:100%;margin-top:10px">現在地から再計算</button></div>`;
+      $('out').innerHTML = html;
+      $('btnReroute').onclick = run;
+      setStatus(`時間帯規制 ${res.restrictions.length} 件を確認（うち有効 ${res.restrictions.filter(r => r.active).length} 件）`);
+    } catch (e) {
+      console.error(e);
+      setStatus(e.message || String(e), true);
+    } finally { refreshButton(); }
+  }
+  $('btnRoute').onclick = run;
+
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>

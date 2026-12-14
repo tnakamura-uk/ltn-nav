@@ -48,6 +48,31 @@ def fetch(bbox):
     raise RuntimeError(f"all mirrors failed: {last}")
 
 
+def tiles(bbox, dlat=0.8, dlon=1.2):
+    """Split a box into tiles no bigger than dlat x dlon degrees (small queries survive busy servers)."""
+    s, w, n, e = bbox
+    rows = max(1, -(-round((n - s) * 1000) // round(dlat * 1000)))
+    cols = max(1, -(-round((e - w) * 1000) // round(dlon * 1000)))
+    hs, ws = (n - s) / rows, (e - w) / cols
+    return [(round(s + i * hs, 4), round(w + j * ws, 4), round(s + (i + 1) * hs, 4), round(w + (j + 1) * ws, 4))
+            for i in range(rows) for j in range(cols)]
+
+
+def fetch_region(bbox):
+    """All roads in the box, fetched tile by tile. Raises if any tile fails, so a region is never half-updated."""
+    found, used = {}, set()
+    parts = tiles(bbox)
+    for k, tile in enumerate(parts):
+        if k:
+            time.sleep(5)
+        elements, url = fetch(tile)
+        used.add(url)
+        for e in elements:
+            found[e["id"]] = e
+    print(f"  {len(parts)} tile(s)")
+    return list(found.values()), ", ".join(sorted(used))
+
+
 def compact(elements):
     ways = []
     for e in elements:
@@ -63,6 +88,7 @@ def compact(elements):
 
 
 def main():
+    sys.stdout.reconfigure(line_buffering=True)  # show progress in the Actions log as it happens
     os.makedirs("data", exist_ok=True)
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
     meta_path = "data/regions.json"
@@ -78,7 +104,7 @@ def main():
             time.sleep(20)  # be gentle with the public servers
         print(f"{rid}:")
         try:
-            elements, url = fetch(bbox)
+            elements, url = fetch_region(bbox)
             ways = compact(elements)
             print(f"  {len(ways)} ways from {url}")
             if rid == "london" and len(ways) < 100:

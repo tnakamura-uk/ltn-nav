@@ -36,6 +36,8 @@ jobs:
           fi
       - name: Web assets and Android project
         working-directory: app
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
         run: |
           npm install --no-audit --no-fund
           bash build-www.sh

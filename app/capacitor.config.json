@@ -1,0 +1,13 @@
+{
+  "appId": "io.github.tnakamurauk.ltnnav",
+  "appName": "Restriction Navi",
+  "webDir": "www",
+  "android": {
+    "useLegacyBridge": true
+  },
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    }
+  }
+}

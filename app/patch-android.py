@@ -17,4 +17,11 @@ open(os.path.join(res, 'values-ja', 'strings.xml'), 'w', encoding='utf-8').write
     '    <string name="title_activity_main">規制回避ナビ</string>\n'
     '    <string name="capacitor_background_geolocation_notification_channel_name">規制の見張り</string>\n'
     '</resources>\n')
-print('android patched')
+# Version number = build number, so each new build installs over the previous one
+build = int(os.environ.get('BUILD_NUMBER') or 1)
+g = 'android/app/build.gradle'
+gs = open(g, encoding='utf-8').read()
+gs = re.sub(r'versionCode \d+', f'versionCode {build}', gs)
+gs = re.sub(r'versionName "[^"]*"', f'versionName "1.{build}"', gs)
+open(g, 'w', encoding='utf-8').write(gs)
+print('android patched, build', build)

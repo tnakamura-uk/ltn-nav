@@ -218,10 +218,11 @@
     return { coords, distance: (j.trip.summary.length || 0) * 1000, duration: j.trip.summary.time || 0 };
   }
   // Prebuilt regional data (refreshed nightly by GitHub Actions) - fast and does not depend on busy public servers.
-  let regionIds = ['london'], regionsMeta = null, dataDate = null;
+  let regionIds = ['london'], regionsMeta = null, dataDate = null, DATA_BASE = '';
+  function setDataBase(url) { DATA_BASE = url || ''; regionsMeta = null; for (const k in fileCache) delete fileCache[k]; }
   const fileCache = {};
   async function loadRegions() {
-    if (!regionsMeta) regionsMeta = fetch('data/regions.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null);
+    if (!regionsMeta) regionsMeta = fetch(DATA_BASE + 'data/regions.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null);
     const m = await regionsMeta;
     if (!m) { regionsMeta = null; return [{ id: 'london', name: { ja: 'ロンドン', en: 'London' }, file: 'data/london.json', bbox: [51.28, -0.52, 51.70, 0.34] }]; }
     return m.regions;
@@ -232,7 +233,7 @@
     if (!hit.length) return null; // outside the chosen regions: ask the live server instead
     const ids = new Set(), out = []; let loaded = 0, oldest = null;
     for (const r of hit) {
-      if (!fileCache[r.file]) fileCache[r.file] = fetch(r.file, { cache: 'no-cache' }).then(x => x.ok ? x.json() : null).catch(() => null);
+      if (!fileCache[r.file]) fileCache[r.file] = fetch(DATA_BASE + r.file, { cache: 'no-cache' }).then(x => x.ok ? x.json() : null).catch(() => null);
       const d = await fileCache[r.file];
       if (!d || !Array.isArray(d.ways)) { delete fileCache[r.file]; continue; }
       loaded++;
@@ -391,7 +392,7 @@
     return out.sort((x, y) => x.dist - y.dist);
   }
 
-  const api = { planRoute, geocode, decodePolyline6, googleMapsUrl, assess, parseConditional, evalCondition, divergenceWaypoints, distToLine, midpoint, summarise, nearby, bearing, closest, nextChange, setLang, setRegions, loadRegions };
+  const api = { planRoute, geocode, decodePolyline6, googleMapsUrl, assess, parseConditional, evalCondition, divergenceWaypoints, distToLine, midpoint, summarise, nearby, bearing, closest, nextChange, setLang, setRegions, loadRegions, setDataBase };
   root.Logic = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

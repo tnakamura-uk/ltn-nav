@@ -182,7 +182,8 @@
       driveFail: '規制データを取得できませんでした（自動で再試行します）', onRoad: '⚠ 規制区間を走行中', until: '{t}まで',
       left: '左前方', right: '右前方', ahead: '前方', waitLoc: '現在地を取得できるまでお待ちください（位置情報の許可も確認してください）',
       sayStart: '走行モードを開始しました。規制中の道に近づくとお知らせします。',
-      sayAhead: '{m}メートル先、{side}の{name}は、ただいま{label}です。', sayOn: '注意。{name}は、ただいま{label}です。'
+      sayAhead: '{m}メートル先、{side}の{name}は、ただいま{label}です。', sayOn: '注意。{name}は、ただいま{label}です。',
+      bgTitle: '規制を見張っています', bgMsg: '規制中の道に近づくと音声でお知らせします。止めるにはアプリの「終了」を押してください。'
     },
     en: {
       appName: 'London Restriction Navi', beta: 'Beta', settings: 'Settings', follow: 'Centre', end: 'End',
@@ -212,7 +213,8 @@
       driveFail: "Couldn't load restriction data (retrying automatically)", onRoad: '⚠ You are on a restricted road', until: 'until {t}',
       left: 'ahead on the left', right: 'ahead on the right', ahead: 'ahead', waitLoc: 'Waiting for your location (check location permission)',
       sayStart: "Drive mode on. I'll warn you when you approach a restricted road.",
-      sayAhead: 'In {m} metres, {side}: {name} is {label} now.', sayOn: 'Warning. {name} is {label} now.'
+      sayAhead: 'In {m} metres, {side}: {name} is {label} now.', sayOn: 'Warning. {name} is {label} now.',
+      bgTitle: 'Watching for restrictions', bgMsg: 'You will hear an alert near restricted roads. Tap End in the app to stop.'
     }
   };
   let lang = 'ja';
@@ -251,7 +253,14 @@
 
   // ---------- Location ----------
   if ('geolocation' in navigator) {
-    navigator.geolocation.watchPosition(p => {
+    navigator.geolocation.watchPosition(onPosition, err => {
+      if (!here) $('here').textContent = t('noLoc');
+    }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 });
+  } else {
+    $('here').textContent = t('noGeo');
+  }
+  // Position handler: fed by the browser, or by the phone's background location service in the Android/iPhone app
+  function onPosition(p) {
       here = [p.coords.latitude, p.coords.longitude];
       hereAccuracy = Math.round(p.coords.accuracy);
       if (p.coords.heading != null && !isNaN(p.coords.heading) && (p.coords.speed || 0) > 1) heading = p.coords.heading;
@@ -264,11 +273,6 @@
       } else hereMarker.setLatLng(here);
       refreshButton();
       if (driving) checkDrive(false);
-    }, err => {
-      $('here').textContent = t('noLoc');
-    }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 });
-  } else {
-    $('here').textContent = t('noGeo');
   }
 
   // ---------- Destination ----------
@@ -399,6 +403,7 @@
   const alerted = new Map();
   const hhmm = d => d.toLocaleTimeString(lang === 'ja' ? 'ja-JP' : 'en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });
   function speak(text) {
+    if (window.NativeBridge) { NativeBridge.speak(text, lang === 'ja' ? 'ja-JP' : 'en-GB'); return; }
     try {
       if (!('speechSynthesis' in window)) return;
       speechSynthesis.cancel();
@@ -432,6 +437,7 @@
       const fire = (key, html, voice, cls) => {
         const last = alerted.get(key); if (last && now - last < 5 * 60000) return;
         alerted.set(key, now); showAlert(html, cls); speak(voice);
+        if (window.NativeBridge && document.hidden) NativeBridge.notify(t('appName'), voice);
         try { if (navigator.vibrate) navigator.vibrate([300, 150, 300]); } catch (e) {}
       };
       const on = act.find(r => r.dist < 12);
@@ -461,19 +467,21 @@
     $('driveInfo').textContent = '';
     setTimeout(() => { map.invalidateSize(); map.setView(here, 17); }, 50);
     speak(t('sayStart'));
+    if (window.NativeBridge) NativeBridge.start(onPosition, { title: t('bgTitle'), message: t('bgMsg') });
     keepAwake();
     clearInterval(driveTimer); driveTimer = setInterval(() => checkDrive(true), 30000);
     checkDrive(true);
   };
   $('btnDriveEnd').onclick = () => {
     driving = false; clearInterval(driveTimer); driveLayer.clearLayers(); $('alert').className = '';
+    if (window.NativeBridge) NativeBridge.stop();
     document.body.classList.remove('driving');
     try { if (wakeLock) wakeLock.release(); } catch (e) {}
     wakeLock = null;
     setTimeout(() => map.invalidateSize(), 50);
   };
 
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && !window.NativeBridge) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 </script>
 </body>

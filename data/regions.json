@@ -14,7 +14,7 @@
     0.34
    ],
    "ways": 1954,
-   "generated": "2026-12-14T20:16Z"
+   "generated": "2026-12-16T03:51Z"
   },
   {
    "id": "south-east",
@@ -30,7 +30,7 @@
     1.45
    ],
    "ways": 2659,
-   "generated": "2026-12-14T21:05Z"
+   "generated": "2026-12-16T03:51Z"
   },
   {
    "id": "east",
@@ -46,7 +46,23 @@
     1.8
    ],
    "ways": 2084,
-   "generated": "2026-12-14T21:05Z"
+   "generated": "2026-12-16T03:51Z"
+  },
+  {
+   "id": "south-west",
+   "name": {
+    "en": "South West England",
+    "ja": "イングランド南西部"
+   },
+   "file": "data/south-west.json",
+   "bbox": [
+    49.85,
+    -5.75,
+    52.15,
+    -1.45
+   ],
+   "ways": 423,
+   "generated": "2026-12-16T03:51Z"
   },
   {
    "id": "west-midlands",
@@ -93,8 +109,8 @@
     54.6,
     0.2
    ],
-   "ways": 730,
-   "generated": "2026-12-15T04:46Z"
+   "ways": 728,
+   "generated": "2026-12-16T03:51Z"
   },
   {
    "id": "north-west",
@@ -109,8 +125,8 @@
     55.2,
     -1.9
    ],
-   "ways": 206,
-   "generated": "2026-12-15T04:46Z"
+   "ways": 207,
+   "generated": "2026-12-16T03:51Z"
   },
   {
    "id": "north-east",
@@ -125,8 +141,8 @@
     55.85,
     -0.75
    ],
-   "ways": 149,
-   "generated": "2026-12-15T04:46Z"
+   "ways": 148,
+   "generated": "2026-12-16T03:51Z"
   },
   {
    "id": "wales",

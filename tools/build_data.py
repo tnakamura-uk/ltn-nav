@@ -1,7 +1,9 @@
-"""Download roads with time-conditional access restrictions from OpenStreetMap (Overpass API),
-one file per region, plus data/regions.json listing them. Run nightly by GitHub Actions.
-A region that fails keeps its previous file; the run only fails if every region fails."""
-import json, os, re, sys, time, urllib.parse, urllib.request
+"""Download roads with time-conditional access restrictions from OpenStreetMap (Overpass API)
+and from the Department for Transport's official D-TRO orders (tools/dtro.py), one file per region,
+plus data/regions.json listing them. Run nightly by GitHub Actions.
+A region whose OpenStreetMap download fails keeps its previous file; if D-TRO fails, each region keeps
+its previous official roads. The run only fails if every region fails."""
+import json, os, re, sys, tempfile, time, urllib.parse, urllib.request
 from datetime import datetime, timezone
 
 # id, English name, Japanese name, bbox (S, W, N, E). Boxes are generous and may overlap.
@@ -87,9 +89,30 @@ def compact(elements):
     return ways
 
 
+def official_ways():
+    """All D-TRO roads, or None if they could not be fetched (then each region keeps its previous ones)."""
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import dtro
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "extract.csv")
+            if not dtro.download(path):
+                return None
+            return dtro.ways_from_csv(path)
+    except Exception as e:
+        print(f"D-TRO: failed ({e.__class__.__name__}: {e})")
+        return None
+
+
+def in_box(line, bbox):
+    s, w, n, e = bbox
+    return any(s <= p[0] <= n and w <= p[1] <= e for p in line)
+
+
 def main():
     sys.stdout.reconfigure(line_buffering=True)  # show progress in the Actions log as it happens
     os.makedirs("data", exist_ok=True)
+    official = official_ways()
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
     meta_path = "data/regions.json"
     old_meta = {}
@@ -113,6 +136,13 @@ def main():
             if os.path.exists(path):
                 with open(path, encoding="utf-8") as f:
                     old = json.load(f)
+            if official is not None:
+                extra = [w for w in official if in_box(w[3], bbox)]
+            else:  # D-TRO unavailable tonight: keep the official roads we had
+                extra = [w for w in (old or {}).get("ways", []) if w[0] < 0]
+            print(f"  {len(extra)} official (D-TRO) roads")
+            n_official = len(extra)
+            ways = ways + extra
             if old and old.get("ways") == ways:
                 print("  no change")
                 generated = old.get("generated", now)
@@ -120,14 +150,14 @@ def main():
                 generated = now
                 with open(path, "w", encoding="utf-8") as f:
                     json.dump({"generated": now, "bbox": list(bbox), "ways": ways}, f, ensure_ascii=False, separators=(",", ":"))
-            entry.update({"ways": len(ways), "generated": generated})
+            entry.update({"ways": len(ways), "official": n_official, "generated": generated})
             ok += 1
         except Exception as e:
             print(f"  FAILED: {e}", file=sys.stderr)
             prev = old_meta.get(rid)
             if not prev or not os.path.exists(path):
                 continue  # nothing to offer for this region yet
-            entry.update({"ways": prev.get("ways", 0), "generated": prev.get("generated")})
+            entry.update({"ways": prev.get("ways", 0), "official": prev.get("official", 0), "generated": prev.get("generated")})
         regions.append(entry)
     if not ok:
         raise SystemExit("every region failed")

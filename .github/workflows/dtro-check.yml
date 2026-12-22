@@ -15,6 +15,8 @@ jobs:
         run: |
           set -u
           echo "API Key length: ${#ID}, API Secret length: ${#SECRET}"
+          ID=$(printf '%s' "$ID" | tr -d '[:space:]"'"'"); SECRET=$(printf '%s' "$SECRET" | tr -d '[:space:]"'"'")
+          echo "After removing spaces/line breaks/quotes: ${#ID} and ${#SECRET}"
           if [ "$ID" = "$SECRET" ]; then echo "PROBLEM: the two secrets have the same value"; exit 1; fi
           code=$(curl -s -o token.json -w '%{http_code}' -u "$ID:$SECRET" -d grant_type=client_credentials https://dtro.dft.gov.uk/v1/oauth-generator)
           echo "Token request: HTTP $code"

@@ -8,14 +8,14 @@
       searchFail: '検索に失敗しました。少し待ってからもう一度お試しください', noConn: 'ルート計算サーバーに接続できませんでした。電波の良い場所でもう一度お試しください',
       busy: 'ルート計算サーバーが混み合っています。数秒待ってからもう一度お試しください', noRoute: 'ルートが見つかりませんでした',
       osmFail: '規制データ（OpenStreetMap）を取得できませんでした: ', unnamed: '名称のない道路', timed: '時間帯規制',
-      days: ['月', '火', '水', '木', '金', '土', '日'], sh: '学校休暇中は除く', ph: '祝日は除く'
+      days: ['月', '火', '水', '木', '金', '土', '日'], sh: '学校休暇中は除く', ph: '祝日は除く', endAt: '{t} まで', allTimes: '終日'
     },
     en: {
       calcBase: 'Calculating the shortest route…', loading: 'Loading timed restrictions…', avoiding: 'Recalculating to avoid {n} restriction(s)… (pass {i})', more: 'Loading more restriction data…',
       searchFail: 'Search failed. Please try again in a moment', noConn: "Couldn't reach the routing server. Please try again with a better signal",
       busy: 'The routing server is busy. Please try again in a few seconds', noRoute: 'No route found',
       osmFail: "Couldn't load restriction data (OpenStreetMap): ", unnamed: 'Unnamed road', timed: 'Timed restriction',
-      days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], sh: 'not in school holidays', ph: 'not on bank holidays'
+      days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], sh: 'not in school holidays', ph: 'not on bank holidays', endAt: 'until {t}', allTimes: 'at all times'
     }
   };
   let lang = 'ja';
@@ -140,13 +140,19 @@
     return result;
   }
   function summarise(tags) {
+    if (tags['dtro:end']) {
+      const d = new Date(tags['dtro:end']);
+      const t = lang === 'ja' ? `${d.getMonth() + 1}月${d.getDate()}日 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+        : d.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+      return tr('endAt', { t });
+    }
     const parts = [];
     Object.keys(tags).filter(k => /:conditional$/.test(k)).forEach(k => {
       parseConditional(tags[k]).forEach(e => {
         if (!RESTRICTIVE.has(e.val)) return;
         let c = e.cond.replace(/\bSH off\b/g, tr('sh')).replace(/\bPH off\b/g, tr('ph'));
         ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].forEach((k, i) => { c = c.replace(new RegExp('\\b' + k + '\\b', 'g'), TXT[lang].days[i]); });
-        parts.push(c);
+        parts.push(c === '00:00-24:00' ? tr('allTimes') : c);
       });
     });
     return [...new Set(parts)].join(' / ') || tr('timed');
@@ -353,6 +359,11 @@
     en: { no: 'closed to motor vehicles', permissive_no: 'closed to motor vehicles', private: 'access only', permit: 'permit holders only',
       destination: 'no through traffic', delivery: 'deliveries only', customers: 'customers only' }
   };
+  const DTRO_LABEL = { // official orders (D-TRO) say what kind of order it is
+    ja: { closure: '通行止め（工事・イベント等）', noentry: '進入禁止', pedestrian: '歩行者専用区域', busgate: 'バスゲート（バス等以外 通行禁止）' },
+    en: { closure: 'road closed (works or event)', noentry: 'no entry', pedestrian: 'pedestrian zone', busgate: 'bus gate (buses etc. only)' }
+  };
+  const labelFor = (tags, val) => (tags.dtro && DTRO_LABEL[lang][tags.dtro]) || RESTRICT_LABEL[lang][val] || tr('timed');
   function closest(p, line) { // nearest point of a polyline to p, with distance in metres
     const [px, py] = xy(p); let best = { d: Infinity, pt: line[0] };
     for (let i = 1; i < line.length; i++) {
@@ -387,7 +398,7 @@
       const a = assess(w.tags, vehicle, now, later);
       if (!a) continue;
       out.push({ id: w.id, name: w.name, line: w.line, tags: w.tags, active: a.restricted, uncertain: !!a.uncertain,
-        label: RESTRICT_LABEL[lang][a.val] || tr('timed'), summary: summarise(w.tags), dist: c.d, nearest: c.pt, changeAt: nextChange(w.tags, now) });
+        label: labelFor(w.tags, a.val), summary: summarise(w.tags), dist: c.d, nearest: c.pt, changeAt: nextChange(w.tags, now) });
     }
     return out.sort((x, y) => x.dist - y.dist);
   }

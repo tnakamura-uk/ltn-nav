@@ -192,7 +192,7 @@
       gmaps: 'Google マップで案内開始', wpNote: '回避のため経由地を {n} か所入れています。Google マップで経由地を消さないでください。',
       check: '（要確認）', reroute: '現在地から再計算',
       statusDone: '時間帯規制 {n} 件を確認（うち有効 {a} 件）／規制データ: {d}', dataDate: '{d} 更新', dataLive: 'その場で取得',
-      popOn: 'この時間帯は通行不可', popUnc: '有効として扱っています（要確認）', popOff: 'この時間帯は対象外', popOsm: 'OSM で見る / 修正する',
+      popOn: 'この時間帯は通行不可', popUnc: '有効として扱っています（要確認）', popOff: 'この時間帯は対象外', popOsm: 'OSM で見る / 修正する', popDtro: '出典：英国運輸省 D-TRO（公式の交通規制データ）',
       inForce: '規制中', notInForce: '時間外',
       driveInfoN: '周辺500m: <b style="color:#b91c1c">規制中 {n} 区間</b>', driveInfo0: '周辺500m: 規制中の道はありません',
       driveFail: '規制データを取得できませんでした（自動で再試行します）', onRoad: '⚠ 規制区間を走行中', until: '{t}まで',
@@ -225,7 +225,7 @@
       gmaps: 'Start in Google Maps', wpNote: '{n} via point(s) added to avoid restrictions. Do not remove them in Google Maps.',
       check: ' (check)', reroute: 'Recalculate from here',
       statusDone: 'Checked {n} timed restrictions ({a} in force) / data: {d}', dataDate: 'updated {d}', dataLive: 'fetched live',
-      popOn: 'No entry at this time', popUnc: 'Treated as in force (check the signs)', popOff: 'Not in force at this time', popOsm: 'View / edit on OSM',
+      popOn: 'No entry at this time', popUnc: 'Treated as in force (check the signs)', popOff: 'Not in force at this time', popOsm: 'View / edit on OSM', popDtro: 'Source: Department for Transport D-TRO (official orders)',
       inForce: 'in force', notInForce: 'not in force',
       driveInfoN: 'Within 500 m: <b style="color:#b91c1c">{n} restricted</b>', driveInfo0: 'Within 500 m: no restrictions in force',
       driveFail: "Couldn't load restriction data (retrying automatically)", onRoad: '⚠ You are on a restricted road', until: 'until {t}',
@@ -380,7 +380,7 @@
     list.forEach(r => {
       const color = r.active ? '#b91c1c' : '#9aa5b1';
       const line = L_.polyline(r.line, { color, weight: r.active ? 6 : 4, opacity: .85 }).addTo(layers.restr);
-      line.bindPopup(`<b>${esc(r.name)}</b><br>${esc(r.summary)}<br><small>${r.active ? (r.uncertain ? t('popUnc') : t('popOn')) : t('popOff')}</small><br><small><a href="https://www.openstreetmap.org/way/${r.id}" target="_blank" rel="noopener">${t('popOsm')}</a></small>`);
+      line.bindPopup(`<b>${esc(r.name)}</b><br>${esc(r.summary)}<br><small>${r.active ? (r.uncertain ? t('popUnc') : t('popOn')) : t('popOff')}</small><br><small>${r.id < 0 ? esc(t('popDtro')) : `<a href="https://www.openstreetmap.org/way/${r.id}" target="_blank" rel="noopener">${t('popOsm')}</a>`}</small>`);
     });
   }
 

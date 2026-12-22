@@ -1,4 +1,4 @@
-name: Update London restriction data
+name: Update restriction data
 on:
   schedule:
     - cron: "17 3 * * *"
@@ -14,7 +14,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - run: pip install pyproj
       - run: python tools/build_data.py
+        env:
+          DTRO_CLIENT_ID: ${{ secrets.DTRO_CLIENT_ID }}
+          DTRO_CLIENT_SECRET: ${{ secrets.DTRO_CLIENT_SECRET }}
       - name: Commit if changed
         run: |
           git config user.name "ltn-nav-bot"

@@ -6,7 +6,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - name: Check credentials and download the full extract (prints sizes only, never the secrets)
         env:
@@ -30,19 +30,46 @@ jobs:
           code=$(curl -s -L -o extract.bin -w '%{http_code}' "$URL")
           echo "Extract download: HTTP $code, $(stat -c %s extract.bin) bytes, type: $(file -b extract.bin | cut -c1-80)"
           python3 - <<'PY'
-          import json, zipfile, io
-          raw = open('extract.bin', 'rb').read()
-          def summarise(name, data):
-              try:
-                  j = json.loads(data)
-              except Exception as e:
-                  print(f"{name}: not JSON ({e.__class__.__name__}); first bytes: {data[:120]!r}"); return
-              items = j if isinstance(j, list) else next((v for v in j.values() if isinstance(v, list)), [j]) if isinstance(j, dict) else [j]
-              print(f"{name}: JSON with {len(items)} record(s); top-level keys of first record: {list(items[0].keys())[:12] if items and isinstance(items[0], dict) else type(items[0]).__name__}")
-          if raw[:2] == b'PK':
-              z = zipfile.ZipFile(io.BytesIO(raw)); names = z.namelist()
-              print(f"zip with {len(names)} file(s): {names[:5]}")
-              for n in names[:2]: summarise(n, z.read(n))
-          else:
-              summarise('extract', raw)
+          import csv, json, sys, collections, re
+          csv.field_size_limit(sys.maxsize)
+          C = collections.Counter
+          ver, paths, vals, creators, geoms = C(), C(), C(), C(), C()
+          samples = {}
+          n = bad = 0
+          def walk(o, path):
+              if isinstance(o, dict):
+                  for k, v in o.items():
+                      p = path + '.' + k
+                      paths[p] += 1
+                      if isinstance(v, str) and (k.lower().endswith('type') or k in ('actionType', 'timeZone', 'version')):
+                          vals[(k, v[:60])] += 1
+                      walk(v, p)
+              elif isinstance(o, list):
+                  for v in o: walk(v, path + '[]')
+          with open('extract.bin', encoding='utf-8-sig', newline='') as f:
+              for row in csv.DictReader(f):
+                  n += 1
+                  ver[row['SchemaVersion']] += 1
+                  try: d = json.loads(row['Data'])
+                  except Exception: bad += 1; continue
+                  walk(d, '')
+                  src = d.get('source', d) if isinstance(d, dict) else {}
+                  creators[str(src.get('traCreator', src.get('currentTraOwner', '?')))] += 1
+                  t = row['Data']
+                  for g in re.findall(r'SRID=\d+;([A-Z]+)', t): geoms[g] += 1
+                  for rt in set(re.findall(r'"regulationType"\s*:\s*"([^"]+)"', t)):
+                      if rt not in samples and ('timeValidity' in t or 'validity' in t.lower()) and len(t) < 6000:
+                          samples[rt] = (row['SchemaVersion'], t)
+          print(f"records: {n}, unreadable: {bad}")
+          print("schema versions:", ver.most_common(12))
+          print("authorities (top 40 of", len(creators), "):", creators.most_common(40))
+          print("geometry kinds:", geoms.most_common())
+          print("--- field paths (top 150) ---")
+          for p, c in paths.most_common(150): print(f"{c:8d} {p}")
+          print("--- *type values (top 150) ---")
+          for (k, v), c in vals.most_common(150): print(f"{c:8d} {k} = {v}")
+          print("--- one sample record per regulation type (with time validity) ---")
+          for rt, (sv, t) in list(samples.items())[:12]:
+              print(f"=== {rt} (schema {sv}) ===")
+              print(re.sub(r'(\d+\.\d{2})\d+', r'\1', t)[:2500])
           PY

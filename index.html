@@ -55,7 +55,9 @@
   #regionList input { width:20px; height:20px; flex:0 0 auto; }
   #regionList small { color:var(--muted); margin-left:auto; }
   .legend { display:flex; gap:12px; flex-wrap:wrap; font-size:12px; color:var(--muted); margin-top:8px; }
-  button.drive { background:#b91c1c; margin-top:0; }
+  button.drive { background:#b91c1c; margin-top:0; font-size:19px; padding:18px; }
+  #routeBox summary { font-size:15px; }
+  #routeBox[open] summary { margin-bottom:6px; }
   #driveBar { display:none; align-items:center; gap:10px; padding:10px 14px calc(env(safe-area-inset-bottom) + 10px); background:#fff; border-top:1px solid var(--line); font-size:15px; }
   #driveBar #driveInfo { flex:1; }
   body.driving main { display:none; }
@@ -83,8 +85,10 @@
   <button id="btnDrive" class="primary drive" type="button" data-t="driveBtn"></button>
   <div class="note" style="margin-top:6px" data-t="driveNote"></div>
 
-  <label data-t="from"></label>
-  <div id="here" data-t="locating"></div>
+  <div id="here" style="margin-top:12px" data-t="locating"></div>
+
+  <details id="routeBox" class="card">
+  <summary data-t="routeSummary" style="font-weight:600;cursor:pointer"></summary>
 
   <label for="q" data-t="destLabel"></label>
   <div class="row">
@@ -101,6 +105,7 @@
   <div id="status"></div>
 
   <div id="out"></div>
+  </details>
 
   <div class="legend">
     <span><span class="dot" style="background:#b91c1c"></span><span data-t="legendOn"></span></span>
@@ -125,6 +130,13 @@
     <option value="taxi" data-t="vTaxi"></option>
     <option value="goods" data-t="vGoods"></option>
   </select>
+  <label for="alertMode" data-t="alertMode"></label>
+  <select id="alertMode">
+    <option value="both" data-t="amBoth"></option>
+    <option value="voice" data-t="amVoice"></option>
+    <option value="notify" data-t="amNotify"></option>
+  </select>
+  <label id="autoWatchRow" style="display:none;align-items:center;gap:10px;font-size:15px;color:var(--ink);margin-top:12px"><input id="autoWatch" type="checkbox" style="width:20px;height:20px"><span data-t="autoWatch"></span></label>
   <label data-t="regions"></label>
   <div id="regionList"></div>
   <div class="note" style="margin-top:6px" data-t="regionsNote"></div>
@@ -149,15 +161,19 @@
   const settings = {
     vehicle: store.get('vehicle', 'car'),
     language: store.get('language', 'auto'),
-    regions: (store.get('regions', 'london') || 'london').split(',').filter(Boolean)
+    regions: (store.get('regions', 'london') || 'london').split(',').filter(Boolean),
+    alertMode: store.get('alertMode', 'both'),
+    autoWatch: store.get('autoWatch', 'on')
   };
 
   // ---------- Text in each language ----------
   const T = {
     ja: {
       appName: 'London 規制回避ナビ', beta: '試作版', settings: '設定', follow: '現在地', end: '終了',
-      driveBtn: '走行モード（周辺の規制を見張る）',
-      driveNote: 'Google マップで案内を開始してから、このアプリに切り替えてこのボタンを押してください。規制中の道に近づくと、画面と音声でお知らせします（Google マップの音声案内はそのまま続きます）。',
+      driveBtn: '見張りを開始',
+      driveNote: 'ナビ（Google マップ・Waze・車載ナビ）はいつも通りお使いください。このアプリが裏で現在地を見張り、進行方向の先に今の時刻で規制中の道があると、音声と通知で知らせます。ブラウザ版は、この画面を開いている間だけ動きます。',
+      routeSummary: 'ルート検索（任意）', alertMode: '知らせ方', amBoth: '音声＋通知', amVoice: '音声のみ', amNotify: '通知のみ（音声なし）',
+      autoWatch: 'アプリを開いたら自動で見張りを開始する（待機モード）',
       from: '出発地', locating: '現在地を取得中…', hereAcc: '現在地（誤差 約{a}m）',
       noLoc: '現在地を取得できません（位置情報の許可を確認してください）', noGeo: 'この端末では位置情報が使えません',
       destLabel: '目的地（住所・郵便番号・施設名。地図をタップしても指定できます）', destPh: '例: SE1 7PB / Brixton station', search: '検索',
@@ -181,14 +197,16 @@
       driveInfoN: '周辺500m: <b style="color:#b91c1c">規制中 {n} 区間</b>', driveInfo0: '周辺500m: 規制中の道はありません',
       driveFail: '規制データを取得できませんでした（自動で再試行します）', onRoad: '⚠ 規制区間を走行中', until: '{t}まで',
       left: '左前方', right: '右前方', ahead: '前方', waitLoc: '現在地を取得できるまでお待ちください（位置情報の許可も確認してください）',
-      sayStart: '走行モードを開始しました。規制中の道に近づくとお知らせします。',
+      sayStart: '見張りを開始しました。規制中の道に近づくとお知らせします。',
       sayAhead: '{m}メートル先、{side}の{name}は、ただいま{label}です。', sayOn: '注意。{name}は、ただいま{label}です。',
       bgTitle: '規制を見張っています', bgMsg: '規制中の道に近づくと音声でお知らせします。止めるにはアプリの「終了」を押してください。'
     },
     en: {
       appName: 'London Restriction Navi', beta: 'Beta', settings: 'Settings', follow: 'Centre', end: 'End',
-      driveBtn: 'Drive mode (watch nearby restrictions)',
-      driveNote: 'Start navigation in Google Maps, then switch to this app and tap this button. You will get on-screen and spoken alerts when you approach a road that is restricted right now (Google Maps keeps giving its own voice directions).',
+      driveBtn: 'Start watching',
+      driveNote: 'Keep using your usual navigation (Google Maps, Waze or the car’s own). This app watches your position in the background and alerts you by voice and notification when a road ahead is restricted right now. The browser version only works while this page is open.',
+      routeSummary: 'Route planner (optional)', alertMode: 'Alerts', amBoth: 'Voice + notification', amVoice: 'Voice only', amNotify: 'Notification only (no voice)',
+      autoWatch: 'Start watching automatically when the app opens (standby)',
       from: 'From', locating: 'Getting your location…', hereAcc: 'Current location (±{a} m)',
       noLoc: "Can't get your location (check location permission)", noGeo: "Location isn't available on this device",
       destLabel: 'Destination (address, postcode or place — or tap the map)', destPh: 'e.g. SE1 7PB / Brixton station', search: 'Search',
@@ -212,7 +230,7 @@
       driveInfoN: 'Within 500 m: <b style="color:#b91c1c">{n} restricted</b>', driveInfo0: 'Within 500 m: no restrictions in force',
       driveFail: "Couldn't load restriction data (retrying automatically)", onRoad: '⚠ You are on a restricted road', until: 'until {t}',
       left: 'ahead on the left', right: 'ahead on the right', ahead: 'ahead', waitLoc: 'Waiting for your location (check location permission)',
-      sayStart: "Drive mode on. I'll warn you when you approach a restricted road.",
+      sayStart: "Watching started. I'll warn you when you approach a restricted road.",
       sayAhead: 'In {m} metres, {side}: {name} is {label} now.', sayOn: 'Warning. {name} is {label} now.',
       bgTitle: 'Watching for restrictions', bgMsg: 'You will hear an alert near restricted roads. Tap End in the app to stop.'
     }
@@ -246,6 +264,7 @@
   let lastResult = null;
   let heading = null, lastFix = null;   // direction of travel (degrees from north)
   let hereAccuracy = null;
+  let speedMs = null, prevFix = null;   // current speed (m/s), from GPS or from consecutive fixes
   const metres = (a, b) => Math.hypot((a[0] - b[0]) * 111200, (a[1] - b[1]) * 69300);
 
   function setStatus(msg, isErr) { const s = $('status'); s.textContent = msg || ''; s.className = isErr ? 'err' : ''; }
@@ -262,6 +281,10 @@
   // Position handler: fed by the browser, or by the phone's background location service in the Android/iPhone app
   function onPosition(p) {
       here = [p.coords.latitude, p.coords.longitude];
+      const tNow = Date.now();
+      if (p.coords.speed != null && !isNaN(p.coords.speed) && p.coords.speed >= 0) speedMs = p.coords.speed;
+      else if (prevFix && tNow - prevFix.t > 1500) speedMs = metres(prevFix.p, here) / ((tNow - prevFix.t) / 1000);
+      if (!prevFix || tNow - prevFix.t > 1500) prevFix = { p: here, t: tNow };
       hereAccuracy = Math.round(p.coords.accuracy);
       if (p.coords.heading != null && !isNaN(p.coords.heading) && (p.coords.speed || 0) > 1) heading = p.coords.heading;
       else if (lastFix && metres(lastFix, here) > 8) heading = Logic.bearing(lastFix, here);
@@ -272,6 +295,7 @@
         map.setView(here, 14);
       } else hereMarker.setLatLng(here);
       refreshButton();
+      if (autoStartPending && !driving) startWatching(false);
       if (driving) checkDrive(false);
   }
 
@@ -323,6 +347,8 @@
   }
   function openSettings() {
     $('vehicle').value = settings.vehicle; $('language').value = settings.language;
+    $('alertMode').value = settings.alertMode; $('autoWatch').checked = settings.autoWatch === 'on';
+    $('autoWatchRow').style.display = window.NativeBridge ? 'flex' : 'none';
     fillRegions();
     $('dlg').showModal();
   }
@@ -332,6 +358,8 @@
     const chosen = [...document.querySelectorAll('#regionList input:checked')].map(i => i.value);
     if (document.querySelector('#regionList input') && !chosen.length) { alertBox(t('needRegion')); return; }
     settings.vehicle = $('vehicle').value; settings.language = $('language').value;
+    settings.alertMode = $('alertMode').value; settings.autoWatch = $('autoWatch').checked ? 'on' : 'off';
+    store.set('alertMode', settings.alertMode); store.set('autoWatch', settings.autoWatch);
     if (chosen.length) settings.regions = chosen;
     store.set('vehicle', settings.vehicle); store.set('language', settings.language); store.set('regions', settings.regions.join(','));
     Logic.setRegions(settings.regions);
@@ -436,17 +464,21 @@
       $('driveInfo').innerHTML = act.length ? t('driveInfoN', { n: act.length }) : t('driveInfo0');
       const fire = (key, html, voice, cls) => {
         const last = alerted.get(key); if (last && now - last < 5 * 60000) return;
-        alerted.set(key, now); showAlert(html, cls); speak(voice);
-        if (window.NativeBridge && document.hidden) NativeBridge.notify(t('appName'), voice);
+        alerted.set(key, now); showAlert(html, cls);
+        if (settings.alertMode !== 'notify') speak(voice);
+        if (window.NativeBridge && settings.alertMode !== 'voice' && (document.hidden || settings.alertMode === 'notify')) NativeBridge.notify(t('appName'), voice);
         try { if (navigator.vibrate) navigator.vibrate([300, 150, 300]); } catch (e) {}
       };
-      const on = act.find(r => r.dist < 12);
+      const moving = speedMs !== null && speedMs > 4;   // about 15 km/h: driving, not walking or parked
+      const on = moving ? act.find(r => r.dist < 12) : null;
       if (on) {
         fire('on:' + on.name, `${t('onRoad')}<br>${esc(on.name)}<small>${esc(on.label)} ${untilText(on)}</small>`, t('sayOn', { name: on.name, label: on.label }), 'danger');
-      } else if (heading !== null) {
-        const ahead = act.filter(r => r.dist < 180)
-          .map(r => ({ r, rel: ((Logic.bearing(here, r.nearest) - heading + 540) % 360) - 180 }))
-          .filter(x => Math.abs(x.rel) < 40).sort((a, b) => a.r.dist - b.r.dist)[0];
+      } else if (moving && heading !== null) {
+        // Only roads you could turn into next: the restricted road must touch a narrow corridor straight ahead of you.
+        const ahead = act.filter(r => r.dist < 150)
+          .map(r => { const rel = ((Logic.bearing(here, r.nearest) - heading + 540) % 360) - 180, rad = rel * Math.PI / 180;
+            return { r, rel, along: r.dist * Math.cos(rad), across: Math.abs(r.dist * Math.sin(rad)) }; })
+          .filter(x => x.along > 0 && x.across < 25).sort((a, b) => a.r.dist - b.r.dist)[0];
         if (ahead) {
           const m = Math.max(10, Math.round(ahead.r.dist / 10) * 10), side = sideWord(ahead.rel);
           fire('ahead:' + ahead.r.name, `${esc(side)} ${m} m<br>${esc(ahead.r.name)}<small>${esc(ahead.r.label)} ${untilText(ahead.r)}</small>`,
@@ -460,18 +492,22 @@
   }
   map.on('dragstart', () => { if (driving) followMe = false; });
   $('btnFollow').onclick = () => { followMe = true; if (here) map.setView(here, 17); };
-  $('btnDrive').onclick = () => {
-    if (!here) { setStatus(t('waitLoc'), true); return; }
+  let autoStartPending = !!window.NativeBridge && settings.autoWatch === 'on';
+  $('btnDrive').onclick = () => startWatching(true);
+  function startWatching(byUser) {
+    if (driving) return;
+    if (!here) { if (byUser) setStatus(t('waitLoc'), true); else autoStartPending = true; return; }
+    autoStartPending = false;
     driving = true; followMe = true; alerted.clear(); lastCheck = { t: 0, p: null };
     document.body.classList.add('driving');
     $('driveInfo').textContent = '';
     setTimeout(() => { map.invalidateSize(); map.setView(here, 17); }, 50);
-    speak(t('sayStart'));
+    if (settings.alertMode !== 'notify') speak(t('sayStart'));
     if (window.NativeBridge) NativeBridge.start(onPosition, { title: t('bgTitle'), message: t('bgMsg') });
     keepAwake();
     clearInterval(driveTimer); driveTimer = setInterval(() => checkDrive(true), 30000);
     checkDrive(true);
-  };
+  }
   $('btnDriveEnd').onclick = () => {
     driving = false; clearInterval(driveTimer); driveLayer.clearLayers(); $('alert').className = '';
     if (window.NativeBridge) NativeBridge.stop();

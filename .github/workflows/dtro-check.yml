@@ -1,0 +1,46 @@
+name: Check D-TRO connection
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check credentials and download the full extract (prints sizes only, never the secrets)
+        env:
+          ID: ${{ secrets.DTRO_CLIENT_ID }}
+          SECRET: ${{ secrets.DTRO_CLIENT_SECRET }}
+        run: |
+          set -u
+          echo "API Key length: ${#ID}, API Secret length: ${#SECRET}"
+          if [ "$ID" = "$SECRET" ]; then echo "PROBLEM: the two secrets have the same value"; exit 1; fi
+          code=$(curl -s -o token.json -w '%{http_code}' -u "$ID:$SECRET" -d grant_type=client_credentials https://dtro.dft.gov.uk/v1/oauth-generator)
+          echo "Token request: HTTP $code"
+          if [ "$code" != "200" ]; then head -c 300 token.json | sed 's/[A-Za-z0-9_-]\{30,\}/<hidden>/g'; echo; exit 1; fi
+          TOKEN=$(python3 -c "import json;print(json.load(open('token.json'))['access_token'])")
+          echo "::add-mask::$TOKEN"
+          code=$(curl -s -o link.txt -w '%{http_code}' -H "Authorization: Bearer $TOKEN" https://dtro.dft.gov.uk/v1/dtros/all)
+          echo "Extract link request: HTTP $code"
+          [ "$code" = "200" ] || { head -c 300 link.txt; echo; exit 1; }
+          URL=$(python3 -c "import json,sys;t=open('link.txt').read().strip();print(json.loads(t) if t.startswith('\"') else t)")
+          code=$(curl -s -L -o extract.bin -w '%{http_code}' "$URL")
+          echo "Extract download: HTTP $code, $(stat -c %s extract.bin) bytes, type: $(file -b extract.bin | cut -c1-80)"
+          python3 - <<'PY'
+          import json, zipfile, io
+          raw = open('extract.bin', 'rb').read()
+          def summarise(name, data):
+              try:
+                  j = json.loads(data)
+              except Exception as e:
+                  print(f"{name}: not JSON ({e.__class__.__name__}); first bytes: {data[:120]!r}"); return
+              items = j if isinstance(j, list) else next((v for v in j.values() if isinstance(v, list)), [j]) if isinstance(j, dict) else [j]
+              print(f"{name}: JSON with {len(items)} record(s); top-level keys of first record: {list(items[0].keys())[:12] if items and isinstance(items[0], dict) else type(items[0]).__name__}")
+          if raw[:2] == b'PK':
+              z = zipfile.ZipFile(io.BytesIO(raw)); names = z.namelist()
+              print(f"zip with {len(names)} file(s): {names[:5]}")
+              for n in names[:2]: summarise(n, z.read(n))
+          else:
+              summarise('extract', raw)
+          PY

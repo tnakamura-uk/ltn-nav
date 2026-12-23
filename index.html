@@ -256,7 +256,8 @@
     document.querySelectorAll('[data-tp]').forEach(el => { el.placeholder = t(el.dataset.tp); });
     Logic.setLang(lang);
     const v = document.getElementById('verInfo'); // shows which version is open, so problems are easy to tell apart
-    if (v) v.textContent = window.NativeBridge ? t('verApp', { n: window.APP_BUILD || '?' }) : t('verWeb');
+    if (v) v.textContent = window.NativeBridge ? t('verApp', { n: window.APP_BUILD || '?' })
+      : t('verWeb') + ' [' + (location.host || location.protocol) + (window.APP_BUILD ? ' / build ' + window.APP_BUILD + ' / ' + (window.__nativeState || 'native.js not run') : '') + ']';
   }
   applyLanguage();
   $('btnLang').lang = lang === 'ja' ? 'en' : 'ja';

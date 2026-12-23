@@ -4,7 +4,9 @@
 (function () {
   'use strict';
   var C = window.Capacitor;
+  window.__nativeState = !C ? 'no Capacitor' : (!C.isNativePlatform ? 'no isNativePlatform' : (C.isNativePlatform() ? 'starting' : 'not native: ' + (C.getPlatform ? C.getPlatform() : '?')));
   if (!C || !C.isNativePlatform || !C.isNativePlatform()) return;
+  try {
   var BG = C.registerPlugin('BackgroundGeolocation');
   var TTS = C.registerPlugin('TextToSpeech');
   var LN = C.registerPlugin('LocalNotifications');
@@ -90,4 +92,6 @@
       LN.schedule({ notifications: [{ id: nextId++, title: title, body: body, channelId: 'alerts' }] }).catch(function () {});
     }
   };
+  window.__nativeState = 'ok';
+  } catch (e) { window.__nativeState = 'error: ' + (e && e.message); }
 })();

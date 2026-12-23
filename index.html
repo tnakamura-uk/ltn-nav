@@ -16,7 +16,10 @@
   html,body { margin:0; height:100%; font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif; color:var(--ink); background:var(--bg); }
   body { display:flex; flex-direction:column; }
   header { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:calc(env(safe-area-inset-top) + 8px) 14px 8px; background:var(--accent); color:#fff; }
-  header h1 { font-size:16px; margin:0 auto 0 0; font-weight:600; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  header { flex-wrap:wrap; row-gap:6px; }
+  header h1 { font-size:16px; margin:0; font-weight:600; flex:1 1 9em; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  /* the buttons stay together and move onto a second line when the screen or the phone's text size leaves no room */
+  header .hbtns { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; margin-left:auto; max-width:100%; }
   header button { background:none; border:1px solid rgba(255,255,255,.5); color:#fff; border-radius:8px; padding:6px 9px; font-size:14px; flex:0 0 auto; }
   #map { height:45vh; min-height:240px; }
   main { flex:1; overflow:auto; padding:12px 14px calc(env(safe-area-inset-bottom) + 16px); }
@@ -72,9 +75,11 @@
 <body>
 <header>
   <h1><span data-t="appName"></span> <span class="pill" data-t="beta"></span></h1>
-  <button id="btnLang" type="button" data-t="langSwitch" lang="en"></button>
-  <button id="btnSettings" type="button" data-t="settings"></button>
-  <button id="btnExit" type="button" data-t="exit" style="display:none"></button>
+  <div class="hbtns">
+    <button id="btnLang" type="button" data-t="langSwitch" lang="en"></button>
+    <button id="btnSettings" type="button" data-t="settings"></button>
+    <button id="btnExit" type="button" data-t="exit" style="display:none"></button>
+  </div>
 </header>
 <div id="alert" role="alert" aria-live="assertive"></div>
 <div id="map"></div>

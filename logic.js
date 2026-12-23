@@ -330,10 +330,16 @@
         .forEach(([x]) => { if (count('loc') < 30) avoid.set(x.id, 'loc'); }); // keep room for roads the route actually hits
       say(tr('avoiding', { n: avoid.size, i: iter + 1 }));
       const ids = [...avoid.entries()];
-      cur = await route(from, to, {
-        locations: ids.filter(([, k]) => k === 'loc').map(([id]) => seen.get(id).mid),
-        rings: ids.filter(([, k]) => k === 'ring').map(([id]) => triangle(seen.get(id).mid, 9))
-      });
+      let next;
+      try {
+        next = await route(from, to, {
+          locations: ids.filter(([, k]) => k === 'loc').map(([id]) => seen.get(id).mid),
+          rings: ids.filter(([, k]) => k === 'ring').map(([id]) => triangle(seen.get(id).mid, 9))
+        });
+      } catch (e) {
+        break; // avoiding this many places left no way through: keep the best route found so far and list what it still passes
+      }
+      cur = next;
       const nb = bounds(cur.coords, 0.006);
       if (!inside(fetched, nb)) {
         fetched = { s: Math.min(fetched.s, nb.s), w: Math.min(fetched.w, nb.w), n: Math.max(fetched.n, nb.n), e: Math.max(fetched.e, nb.e) };

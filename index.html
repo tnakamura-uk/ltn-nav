@@ -16,8 +16,8 @@
   html,body { margin:0; height:100%; font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif; color:var(--ink); background:var(--bg); }
   body { display:flex; flex-direction:column; }
   header { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:calc(env(safe-area-inset-top) + 8px) 14px 8px; background:var(--accent); color:#fff; }
-  header h1 { font-size:16px; margin:0; font-weight:600; }
-  header button { background:none; border:1px solid rgba(255,255,255,.5); color:#fff; border-radius:8px; padding:6px 10px; font-size:14px; flex:0 0 auto; }
+  header h1 { font-size:16px; margin:0 auto 0 0; font-weight:600; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  header button { background:none; border:1px solid rgba(255,255,255,.5); color:#fff; border-radius:8px; padding:6px 9px; font-size:14px; flex:0 0 auto; }
   #map { height:45vh; min-height:240px; }
   main { flex:1; overflow:auto; padding:12px 14px calc(env(safe-area-inset-bottom) + 16px); }
   label { display:block; font-size:12px; color:var(--muted); margin:10px 0 4px; }
@@ -72,7 +72,9 @@
 <body>
 <header>
   <h1><span data-t="appName"></span> <span class="pill" data-t="beta"></span></h1>
+  <button id="btnLang" type="button" data-t="langSwitch" lang="en"></button>
   <button id="btnSettings" type="button" data-t="settings"></button>
+  <button id="btnExit" type="button" data-t="exit" style="display:none"></button>
 </header>
 <div id="alert" role="alert" aria-live="assertive"></div>
 <div id="map"></div>
@@ -169,7 +171,7 @@
   // ---------- Text in each language ----------
   const T = {
     ja: {
-      appName: 'London 規制回避ナビ', beta: '試作版', settings: '設定', follow: '現在地', end: '終了',
+      appName: 'London 規制回避ナビ', beta: '試作版', settings: '設定', langSwitch: 'English', follow: '現在地', end: '見張りを停止', exit: '終了',
       driveBtn: '見張りを開始',
       driveNote: 'ナビ（Google マップ・Waze・車載ナビ）はいつも通りお使いください。このアプリが裏で現在地を見張り、進行方向の先に今の時刻で規制中の道があると、音声と通知で知らせます。ブラウザ版は、この画面を開いている間だけ動きます。',
       routeSummary: 'ルート検索（任意）', alertMode: '知らせ方', amBoth: '音声＋通知', amVoice: '音声のみ', amNotify: '通知のみ（音声なし）',
@@ -202,7 +204,7 @@
       bgTitle: '規制を見張っています', bgMsg: '規制中の道に近づくと音声でお知らせします。止めるにはアプリの「終了」を押してください。'
     },
     en: {
-      appName: 'London Restriction Navi', beta: 'Beta', settings: 'Settings', follow: 'Centre', end: 'End',
+      appName: 'London Restriction Navi', beta: 'Beta', settings: 'Settings', langSwitch: '日本語', follow: 'Centre', end: 'Stop watching', exit: 'Exit',
       driveBtn: 'Start watching',
       driveNote: 'Keep using your usual navigation (Google Maps, Waze or the car’s own). This app watches your position in the background and alerts you by voice and notification when a road ahead is restricted right now. The browser version only works while this page is open.',
       routeSummary: 'Route planner (optional)', alertMode: 'Alerts', amBoth: 'Voice + notification', amVoice: 'Voice only', amNotify: 'Notification only (no voice)',
@@ -247,6 +249,7 @@
     Logic.setLang(lang);
   }
   applyLanguage();
+  $('btnLang').lang = lang === 'ja' ? 'en' : 'ja';
   Logic.setRegions(settings.regions);
 
   // ---------- Map ----------
@@ -353,6 +356,14 @@
     $('dlg').showModal();
   }
   $('btnSettings').onclick = openSettings;
+  $('btnLang').onclick = () => { // one tap switches between Japanese and English
+    settings.language = lang === 'ja' ? 'en' : 'ja';
+    store.set('language', settings.language);
+    applyLanguage();
+    $('btnLang').lang = lang === 'ja' ? 'en' : 'ja';
+    if (hereAccuracy !== null) $('here').textContent = t('hereAcc', { a: hereAccuracy });
+    if (driving) checkDrive(true);
+  };
   $('btnClose').onclick = () => $('dlg').close();
   $('btnSave').onclick = () => {
     const chosen = [...document.querySelectorAll('#regionList input:checked')].map(i => i.value);
@@ -507,6 +518,10 @@
     keepAwake();
     clearInterval(driveTimer); driveTimer = setInterval(() => checkDrive(true), 30000);
     checkDrive(true);
+  }
+  if (window.NativeBridge && NativeBridge.exit) { // phone app: close it completely (stops watching and its notification too)
+    $('btnExit').style.display = '';
+    $('btnExit').onclick = () => { if (driving) $('btnDriveEnd').onclick(); NativeBridge.exit(); };
   }
   $('btnDriveEnd').onclick = () => {
     driving = false; clearInterval(driveTimer); driveLayer.clearLayers(); $('alert').className = '';

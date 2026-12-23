@@ -239,9 +239,12 @@ def convert_record(data, now):
                     else:
                         rules += r
                     ends = e if not ends or (e and e > ends) else ends
-            if not ok or (kind == "closure" and not timed):
+            if not ok or not rules or always:
+                # Orders in force at all times (one-way 'no entry', permanent filters, pedestrian streets) are
+                # already part of the road map that routing and navigation apps use; repeating them here
+                # only blocked main roads and warned drivers who were driving legally.
                 continue
-            cond = "; ".join(dict.fromkeys(rules)) if rules and not always else "00:00-24:00"
+            cond = "; ".join(dict.fromkeys(rules))
             tags = {f"{key}:conditional": f"{value} @ ({cond})", "dtro": kind,
                     "dtro:ref": str(prov.get("reference") or src.get("reference") or "")[:60]}
             if taxi_ok:
@@ -254,6 +257,8 @@ def convert_record(data, now):
                 wkt, _ = place_geometry(place)
                 name = re.sub(r"\s+-\s+side of road:.*$", "", str(place.get("description") or "")).strip()
                 name = string.capwords(name.lower())[:80] if name.isupper() else name[:80]
+                if re.search(r"enter a street name|not provided", name, re.I):
+                    name = ""
                 for li, line in enumerate(lines_of(wkt)):
                     out.append((f"{src.get('reference')}|{pi}|{ri}|{qi}|{li}", name, tags, line))
     return out

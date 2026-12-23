@@ -157,6 +157,19 @@ def main():
             prev = old_meta.get(rid)
             if not prev or not os.path.exists(path):
                 continue  # nothing to offer for this region yet
+            if official is not None:  # keep yesterday's OpenStreetMap roads but refresh the official ones
+                with open(path, encoding="utf-8") as f:
+                    old = json.load(f)
+                extra = [w for w in official if in_box(w[3], bbox)]
+                ways = [w for w in old.get("ways", []) if w[0] > 0] + extra
+                if ways != old.get("ways"):
+                    with open(path, "w", encoding="utf-8") as f:
+                        json.dump({"generated": old.get("generated", now), "bbox": list(bbox), "ways": ways}, f, ensure_ascii=False, separators=(",", ":"))
+                print(f"  kept previous OpenStreetMap roads, {len(extra)} official (D-TRO) roads refreshed")
+                entry.update({"ways": len(ways), "official": len(extra), "generated": old.get("generated", now)})
+                regions.append(entry)
+                ok += 1
+                continue
             entry.update({"ways": prev.get("ways", 0), "official": prev.get("official", 0), "generated": prev.get("generated")})
         regions.append(entry)
     if not ok:

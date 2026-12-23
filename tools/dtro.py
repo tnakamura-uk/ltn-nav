@@ -8,7 +8,7 @@ pedestrian zones and bus gates. Parking, speed limits and turn bans are left out
 Each kept road gets OpenStreetMap-style tags, e.g. {"motor_vehicle:conditional": "no @ (Mo-Fr 07:00-09:00)"},
 plus "dtro" (kind of order) and "dtro:ref" (order reference). Credentials come from DTRO_CLIENT_ID and
 DTRO_CLIENT_SECRET; they are never printed."""
-import csv, hashlib, json, os, re, subprocess, sys, tempfile
+import csv, hashlib, json, os, re, string, subprocess, sys, tempfile
 from datetime import datetime, timedelta
 
 KINDS = {
@@ -252,7 +252,8 @@ def convert_record(data, now):
                 if not isinstance(place, dict) or place.get("type") == "diversionRoute":
                     continue
                 wkt, _ = place_geometry(place)
-                name = re.sub(r"\s+-\s+side of road:.*$", "", str(place.get("description") or "")).strip().title()[:80]
+                name = re.sub(r"\s+-\s+side of road:.*$", "", str(place.get("description") or "")).strip()
+                name = string.capwords(name.lower())[:80] if name.isupper() else name[:80]
                 for li, line in enumerate(lines_of(wkt)):
                     out.append((f"{src.get('reference')}|{pi}|{ri}|{qi}|{li}", name, tags, line))
     return out

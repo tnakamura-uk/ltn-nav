@@ -103,7 +103,7 @@
   <label for="depart" data-t="depart"></label>
   <input id="depart" type="datetime-local">
 
-  <button id="btnRoute" class="primary" type="button" disabled data-t="calc"></button>
+  <button id="btnRoute" class="primary" type="button" data-t="calc"></button>
   <div id="status"></div>
 
   <div id="out"></div>
@@ -180,7 +180,7 @@
       noLoc: '現在地を取得できません（位置情報の許可を確認してください）', noGeo: 'この端末では位置情報が使えません',
       destLabel: '目的地（住所・郵便番号・施設名。地図をタップしても指定できます）', destPh: '例: SE1 7PB / Brixton station', search: '検索',
       destIs: '目的地: {d}', mapPoint: '地図で指定した地点 ({lat}, {lng})', destTip: '目的地',
-      depart: '出発時刻（空欄なら今すぐ）', calc: '規制を避けたルートを計算', searching: '検索中…', notFound: '見つかりませんでした',
+      depart: '出発時刻（空欄なら今すぐ）', calc: '規制を避けたルートを計算', searching: '検索中…', notFound: '見つかりませんでした', needDest: '目的地を入力して「検索」を押し、表示された候補から選んでください（地図を押して指定することもできます）',
       legendOn: '時間帯の規制（有効中）', legendOff: '時間帯の規制（時間外）', legendRoute: '計算したルート',
       notes: '<ul><li>規制データは OpenStreetMap に登録された時間帯付きの通行規制から取得しています。登録漏れ・古い情報がありえます。<b>必ず現地の標識に従ってください。</b></li><li>スクールストリートの「学校休暇中は解除」は判定できないため、休暇中も有効として扱います（その場合は「要確認」と表示）。</li><li>運転中にスマホを手に持って操作しないでください。</li><li>地図データ © OpenStreetMap contributors（ODbL）／ルート計算 Valhalla（FOSSGIS）／住所検索 Photon・postcodes.io</li></ul>',
       language: '言語 / Language', langAuto: '自動（端末の設定）', vehicle: '車の種類',
@@ -213,7 +213,7 @@
       noLoc: "Can't get your location (check location permission)", noGeo: "Location isn't available on this device",
       destLabel: 'Destination (address, postcode or place — or tap the map)', destPh: 'e.g. SE1 7PB / Brixton station', search: 'Search',
       destIs: 'Destination: {d}', mapPoint: 'Point on the map ({lat}, {lng})', destTip: 'Destination',
-      depart: 'Departure time (blank = now)', calc: 'Plan a route avoiding restrictions', searching: 'Searching…', notFound: 'Nothing found',
+      depart: 'Departure time (blank = now)', calc: 'Plan a route avoiding restrictions', searching: 'Searching…', notFound: 'Nothing found', needDest: 'Type a destination, press Search and choose one of the results (or tap the map)',
       legendOn: 'Timed restriction (in force)', legendOff: 'Timed restriction (not in force)', legendRoute: 'Planned route',
       notes: '<ul><li>Restriction data comes from timed access restrictions mapped in OpenStreetMap. Some may be missing or out of date. <b>Always follow the signs on the street.</b></li><li>School holidays cannot be detected, so school-street restrictions are treated as in force during holidays too (marked “check”).</li><li>Do not hold or operate your phone while driving.</li><li>Map data © OpenStreetMap contributors (ODbL) / routing Valhalla (FOSSGIS) / search Photon, postcodes.io</li></ul>',
       language: 'Language / 言語', langAuto: 'Automatic (device setting)', vehicle: 'Vehicle',
@@ -271,7 +271,7 @@
   const metres = (a, b) => Math.hypot((a[0] - b[0]) * 111200, (a[1] - b[1]) * 69300);
 
   function setStatus(msg, isErr) { const s = $('status'); s.textContent = msg || ''; s.className = isErr ? 'err' : ''; }
-  function refreshButton() { $('btnRoute').disabled = !(here && dest); }
+  function refreshButton() { $('btnRoute').disabled = false; } // always tappable: run() says what is missing
 
   // ---------- Location ----------
   if ('geolocation' in navigator) {
@@ -396,6 +396,11 @@
   }
 
   async function run() {
+    if (!dest && $('q').value.trim()) { // typed a destination but did not pick a result: take the best match
+      try { const items = await Logic.geocode($('q').value.trim(), here); if (items.length) { setDest(items[0].lat, items[0].lng, items[0].label); map.setView([items[0].lat, items[0].lng], 14); } } catch (e) {}
+    }
+    if (!dest) { setStatus(t('needDest'), true); return; }
+    if (!here) { setStatus(t('waitLoc'), true); return; }
     $('btnRoute').disabled = true; $('out').innerHTML = '';
     const departVal = $('depart').value;
     const depart = departVal ? new Date(departVal) : new Date();

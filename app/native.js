@@ -7,10 +7,21 @@
   window.__nativeState = !C ? 'no Capacitor' : (!C.isNativePlatform ? 'no isNativePlatform' : (C.isNativePlatform() ? 'starting' : 'not native: ' + (C.getPlatform ? C.getPlatform() : '?')));
   if (!C || !C.isNativePlatform || !C.isNativePlatform()) return;
   try {
-  var BG = C.registerPlugin('BackgroundGeolocation');
-  var TTS = C.registerPlugin('TextToSpeech');
-  var LN = C.registerPlugin('LocalNotifications');
-  var APP = C.registerPlugin('App');
+  // The page does not load the @capacitor/core package, so window.Capacitor (from the app's native bridge) has
+  // no registerPlugin(). Talk to the phone's plugins directly through the bridge instead.
+  var registerPlugin = typeof C.registerPlugin === 'function' ? function (n) { return C.registerPlugin(n); } : function (name) {
+    return new Proxy({}, {
+      get: function (_, method) {
+        if (method === 'then') return undefined;
+        if (method === 'addWatcher') return function (opts, cb) { return Promise.resolve(C.nativeCallback(name, method, opts || {}, cb)); };
+        return function (opts) { return C.nativePromise(name, method, opts || {}); };
+      }
+    });
+  };
+  var BG = registerPlugin('BackgroundGeolocation');
+  var TTS = registerPlugin('TextToSpeech');
+  var LN = registerPlugin('LocalNotifications');
+  var APP = registerPlugin('App');
   var watcherId = null, nextId = 1;
 
   if (window.Logic && Logic.setDataBase) Logic.setDataBase('https://tnakamura-uk.github.io/ltn-nav/');

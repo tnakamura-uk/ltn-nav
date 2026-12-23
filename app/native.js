@@ -8,6 +8,7 @@
   var BG = C.registerPlugin('BackgroundGeolocation');
   var TTS = C.registerPlugin('TextToSpeech');
   var LN = C.registerPlugin('LocalNotifications');
+  var APP = C.registerPlugin('App');
   var watcherId = null, nextId = 1;
 
   if (window.Logic && Logic.setDataBase) Logic.setDataBase('https://tnakamura-uk.github.io/ltn-nav/');
@@ -79,6 +80,11 @@
     },
     speak: function (text, lang) {
       TTS.speak({ text: text, lang: lang, rate: 1.0, category: 'playback' }).catch(function () {});
+    },
+    exit: async function () {
+      await window.NativeBridge.stop();
+      try { await TTS.stop(); } catch (e) {}
+      try { await APP.exitApp(); } catch (e) {}
     },
     notify: function (title, body) {
       LN.schedule({ notifications: [{ id: nextId++, title: title, body: body, channelId: 'alerts' }] }).catch(function () {});

@@ -91,6 +91,7 @@
 <main>
   <button id="btnDrive" class="primary drive" type="button" data-t="driveBtn"></button>
   <div class="note" style="margin-top:6px" data-t="driveNote"></div>
+  <div id="verInfo" class="note" style="margin-top:4px;font-weight:600"></div>
 
   <div id="here" style="margin-top:12px" data-t="locating"></div>
 
@@ -178,6 +179,7 @@
     ja: {
       appName: 'London 規制回避ナビ', beta: '試作版', settings: '設定', langSwitch: 'English', follow: '現在地', end: '見張りを停止', exit: '終了',
       driveBtn: '見張りを開始',
+      verApp: 'Androidアプリ版（第{n}版）', verWeb: 'ブラウザ版（ウェブ版）— 終了ボタンや画面を閉じた後の見張りは、Androidアプリ版だけの機能です',
       driveNote: 'ナビ（Google マップ・Waze・車載ナビ）はいつも通りお使いください。このアプリが裏で現在地を見張り、進行方向の先に今の時刻で規制中の道があると、音声と通知で知らせます。ブラウザ版は、この画面を開いている間だけ動きます。',
       routeSummary: 'ルート検索（任意）', alertMode: '知らせ方', amBoth: '音声＋通知', amVoice: '音声のみ', amNotify: '通知のみ（音声なし）',
       autoWatch: 'アプリを開いたら自動で見張りを開始する（待機モード）',
@@ -211,6 +213,7 @@
     en: {
       appName: 'London Restriction Navi', beta: 'Beta', settings: 'Settings', langSwitch: '日本語', follow: 'Centre', end: 'Stop watching', exit: 'Exit',
       driveBtn: 'Start watching',
+      verApp: 'Android app (build {n})', verWeb: 'Browser version — the Exit button and watching with the screen closed are only in the Android app',
       driveNote: 'Keep using your usual navigation (Google Maps, Waze or the car’s own). This app watches your position in the background and alerts you by voice and notification when a road ahead is restricted right now. The browser version only works while this page is open.',
       routeSummary: 'Route planner (optional)', alertMode: 'Alerts', amBoth: 'Voice + notification', amVoice: 'Voice only', amNotify: 'Notification only (no voice)',
       autoWatch: 'Start watching automatically when the app opens (standby)',
@@ -252,6 +255,8 @@
     document.querySelectorAll('[data-th]').forEach(el => { el.innerHTML = t(el.dataset.th); });
     document.querySelectorAll('[data-tp]').forEach(el => { el.placeholder = t(el.dataset.tp); });
     Logic.setLang(lang);
+    const v = document.getElementById('verInfo'); // shows which version is open, so problems are easy to tell apart
+    if (v) v.textContent = window.NativeBridge ? t('verApp', { n: window.APP_BUILD || '?' }) : t('verWeb');
   }
   applyLanguage();
   $('btnLang').lang = lang === 'ja' ? 'en' : 'ja';

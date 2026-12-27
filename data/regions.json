@@ -15,7 +15,7 @@
    ],
    "ways": 2416,
    "official": 460,
-   "generated": "2026-12-25T03:58Z"
+   "generated": "2026-12-27T03:57Z"
   },
   {
    "id": "south-east",
@@ -30,9 +30,9 @@
     52.2,
     1.45
    ],
-   "ways": 5195,
-   "official": 2534,
-   "generated": "2026-12-26T03:54Z"
+   "ways": 5177,
+   "official": 2514,
+   "generated": "2026-12-27T03:57Z"
   },
   {
    "id": "east",
@@ -47,9 +47,9 @@
     53.0,
     1.8
    ],
-   "ways": 3928,
-   "official": 1844,
-   "generated": "2026-12-26T03:54Z"
+   "ways": 3909,
+   "official": 1825,
+   "generated": "2026-12-27T03:57Z"
   },
   {
    "id": "south-west",
@@ -64,9 +64,9 @@
     52.15,
     -1.45
    ],
-   "ways": 2030,
-   "official": 1594,
-   "generated": "2026-12-25T03:58Z"
+   "ways": 2023,
+   "official": 1587,
+   "generated": "2026-12-27T03:57Z"
   },
   {
    "id": "west-midlands",
@@ -81,9 +81,9 @@
     53.25,
     -1.15
    ],
-   "ways": 1722,
-   "official": 1336,
-   "generated": "2026-12-26T03:54Z"
+   "ways": 1709,
+   "official": 1323,
+   "generated": "2026-12-27T03:57Z"
   },
   {
    "id": "east-midlands",
@@ -98,9 +98,9 @@
     53.65,
     0.4
    ],
-   "ways": 3279,
-   "official": 2626,
-   "generated": "2026-12-25T03:58Z"
+   "ways": 3270,
+   "official": 2617,
+   "generated": "2026-12-27T03:57Z"
   },
   {
    "id": "yorkshire",
@@ -115,9 +115,9 @@
     54.6,
     0.2
    ],
-   "ways": 2396,
-   "official": 1671,
-   "generated": "2026-12-26T03:54Z"
+   "ways": 2384,
+   "official": 1659,
+   "generated": "2026-12-27T03:57Z"
   },
   {
    "id": "north-west",
@@ -132,9 +132,9 @@
     55.2,
     -1.9
    ],
-   "ways": 1254,
-   "official": 1047,
-   "generated": "2026-12-26T03:54Z"
+   "ways": 1253,
+   "official": 1046,
+   "generated": "2026-12-27T03:57Z"
   },
   {
    "id": "north-east",
@@ -149,9 +149,9 @@
     55.85,
     -0.75
    ],
-   "ways": 565,
-   "official": 417,
-   "generated": "2026-12-26T03:54Z"
+   "ways": 564,
+   "official": 416,
+   "generated": "2026-12-27T03:57Z"
   },
   {
    "id": "wales",
@@ -166,9 +166,9 @@
     53.45,
     -2.65
    ],
-   "ways": 321,
-   "official": 124,
-   "generated": "2026-12-26T03:54Z"
+   "ways": 320,
+   "official": 123,
+   "generated": "2026-12-27T03:57Z"
   },
   {
    "id": "scotland",
@@ -183,9 +183,9 @@
     58.7,
     -0.7
    ],
-   "ways": 767,
-   "official": 374,
-   "generated": "2026-12-25T03:58Z"
+   "ways": 766,
+   "official": 373,
+   "generated": "2026-12-27T03:57Z"
   }
  ]
 }
